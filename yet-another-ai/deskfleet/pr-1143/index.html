@@ -156,24 +156,111 @@
         </div>
       </section>
 
-      <!-- CHART 3: Anti-Zombie Delete Guard Diagram -->
+      <!-- CHART 3: Interactive Visual Pipe -> Disk Zombie Resurrection Animation -->
       <section class="guard-card">
-        <h2 id="guard-heading">3. Why Did Old Code Lock Reads in the Queue? (Anti-Zombie Delete Guard)</h2>
+        <div class="guard-top">
+          <h2 id="guard-heading">3. Why Not Just Pull Reads Out? (Watch Slow Save Overwrite Deleted Disk Slot)</h2>
+          <button type="button" class="play-zombie-btn" id="btn-zombie-play">▶ Play Zombie Animation</button>
+        </div>
+
+        <div class="zombie-scrubber">
+          <label for="zombie-slider" class="visually-hidden" id="zombie-slider-label">
+            Scrub through the background save and session delete race timeline
+          </label>
+          <span class="visually-hidden" id="zombie-slider-hint">
+            At 35 percent the user deletes Session B from disk; at 75 percent the slow in-flight save reaches disk.
+          </span>
+          <div class="z-milestones" aria-hidden="true">
+            <span class="zm" style="left: 4%" id="zm-0">① Save B starts</span>
+            <span class="zm" style="left: 35%" id="zm-35">② 🗑️ Delete wipes B</span>
+            <span class="zm" style="left: 75%" id="zm-75">③ 💥 Slow save hits disk</span>
+            <span class="zm" style="left: 96%" id="zm-95">④ 🔄 UI reload</span>
+          </div>
+          <input
+            type="range"
+            id="zombie-slider"
+            min="0"
+            max="100"
+            step="1"
+            value="82"
+            aria-describedby="zombie-slider-hint"
+          >
+        </div>
+
         <div class="guard-grid">
-          <div class="guard-flow is-bad">
+          <!-- LEFT: Without Delete Guard (Zombie write-back!) -->
+          <div class="guard-flow is-bad" id="z-card-bad">
             <div class="gf-head">
-              <strong id="gf-bad-title">Naive Unqueued Read (Bug Without Guard)</strong>
-              <span class="verdict-pill fail" id="gf-bad-pill">Zombie Data ✗</span>
+              <strong id="gf-bad-title">Without Guard · Slow Save Resurrects Deleted B</strong>
+              <span class="verdict-pill fail" id="gf-bad-pill">B Resurrected! ✗</span>
             </div>
-            <div class="flow-steps" id="gf-bad-steps"></div>
+
+            <div class="machine-diagram">
+              <!-- Station 1: UI Sidebar -->
+              <div class="station ui-station">
+                <span class="st-title" id="st-ui-1">📱 Sidebar</span>
+                <div class="ui-slot" id="ui-a-1">Session A</div>
+                <div class="ui-slot" id="bad-ui-b">👻 B (Zombie!)</div>
+              </div>
+
+              <!-- Station 2: Background Save Pipe -->
+              <div class="pipe-wrap">
+                <span class="st-title" id="st-pipe-1">⚙️ Background Save Pipe ⇢</span>
+                <div class="conveyor-pipe" id="bad-pipe">
+                  <div class="pipe-chevrons" aria-hidden="true">⇢ ⇢ ⇢ ⇢</div>
+                  <div class="save-packet" id="bad-packet">📦 B</div>
+                </div>
+                <div class="zombie-readback" id="bad-readback" hidden>
+                  <span id="bad-readback-txt">⇠ Disk reloads deleted B back to UI!</span>
+                </div>
+              </div>
+
+              <!-- Station 3: IndexedDB Disk -->
+              <div class="station disk-station">
+                <span class="st-title" id="st-disk-1">💽 Disk (IndexedDB)</span>
+                <div class="disk-slot">💾 A</div>
+                <div class="disk-slot" id="bad-disk-b">💥 B rewritten!</div>
+              </div>
+            </div>
           </div>
 
-          <div class="guard-flow is-good">
+          <!-- RIGHT: With PR #1143 Dual Shield (Cut mid-pipe + Read shield) -->
+          <div class="guard-flow is-good" id="z-card-good">
             <div class="gf-head">
-              <strong id="gf-good-title">PR #1143 Dual Delete Shield</strong>
-              <span class="verdict-pill pass" id="gf-good-pill">Safe &amp; Fast ✓</span>
+              <strong id="gf-good-title">PR #1143 · Cut Mid-Pipe + Delete Shield</strong>
+              <span class="verdict-pill pass" id="gf-good-pill">Disk Stays Clean ✓</span>
             </div>
-            <div class="flow-steps" id="gf-good-steps"></div>
+
+            <div class="machine-diagram">
+              <!-- Station 1: UI Sidebar -->
+              <div class="station ui-station">
+                <span class="st-title" id="st-ui-2">📱 Sidebar</span>
+                <div class="ui-slot" id="ui-a-2">Session A</div>
+                <div class="ui-slot" id="good-ui-b">✨ Gone</div>
+              </div>
+
+              <!-- Station 2: Background Save Pipe with Cutoff Gate -->
+              <div class="pipe-wrap">
+                <span class="st-title" id="st-pipe-2">⚙️ Background Save Pipe ⇢</span>
+                <div class="conveyor-pipe" id="good-pipe">
+                  <div class="pipe-chevrons" aria-hidden="true">⇢ ⇢ ⇢ ⇢</div>
+                  <div class="pipe-gate" id="good-gate" hidden>
+                    <span class="gate-tag" id="good-gate-tag">✂ cancelled</span>
+                  </div>
+                  <div class="save-packet" id="good-packet">📦 B</div>
+                </div>
+                <div class="zombie-readback is-safe-note" id="good-readback" hidden>
+                  <span id="good-readback-txt">🛡️ Read B blocked · Disk never touched ✓</span>
+                </div>
+              </div>
+
+              <!-- Station 3: IndexedDB Disk -->
+              <div class="station disk-station">
+                <span class="st-title" id="st-disk-2">💽 Disk (IndexedDB)</span>
+                <div class="disk-slot">💾 A</div>
+                <div class="disk-slot" id="good-disk-b">✨ Empty</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
