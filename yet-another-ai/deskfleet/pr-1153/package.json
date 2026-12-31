@@ -1,0 +1,14 @@
+{
+  "name": "yet-another-ai-deskfleet-pr-1153-demo",
+  "version": "1.0.0",
+  "description": "Interactive visual playground for yet-another-ai/deskfleet#1153 (month-end billing anchor clamping in TURN usage period splitting)",
+  "main": "index.html",
+  "keywords": [
+    "deskfleet",
+    "pr-1153",
+    "chrono",
+    "calendar-months",
+    "billing-period"
+  ],
+  "license": "MIT"
+}
