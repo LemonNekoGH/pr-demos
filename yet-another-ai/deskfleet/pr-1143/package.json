@@ -1,0 +1,14 @@
+{
+  "name": "yet-another-ai-deskfleet-pr-1143-demo",
+  "version": "1.0.0",
+  "description": "Interactive visual playground for yet-another-ai/deskfleet#1143 (unblocking cached conversation reads during background IndexedDB saves)",
+  "main": "index.html",
+  "keywords": [
+    "deskfleet",
+    "pr-1143",
+    "indexeddb",
+    "concurrency",
+    "write-coalescing"
+  ],
+  "license": "MIT"
+}

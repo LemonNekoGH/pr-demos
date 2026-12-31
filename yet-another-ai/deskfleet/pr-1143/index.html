@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>PR #1143 Cache Lane Simulator | PR Demos</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a href="#page-title" class="skip-link visually-hidden" id="skip-link">Skip to main content</a>
+
+  <div class="container">
+    <header class="topbar">
+      <div class="title-group">
+        <div class="eyebrow">
+          <a href="../../../">PR Demos</a>
+          <span aria-hidden="true">/</span>
+          <a href="https://github.com/yet-another-ai/deskfleet/pull/1143">yet-another-ai/deskfleet #1143</a>
+        </div>
+        <h1 id="page-title" tabindex="-1">PR #1143 · Cached Conversation Read Fast-Lane</h1>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="lang-zh" aria-pressed="false"><span lang="zh-CN">中文</span></button>
+        <button type="button" id="lang-en" aria-pressed="true"><span lang="en">English</span></button>
+        <a class="link-btn" href="https://github.com/yet-another-ai/deskfleet/pull/1143" id="pr-link">PR #1143</a>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- CHART 1: Interactive Single-Lane Traffic Jam vs Dual-Lane Bypass Simulator -->
+      <section class="sim-stage">
+        <div class="stage-head">
+          <h2 id="sim-heading">1. Live Queue Simulator (Click Actions Below)</h2>
+          <div class="action-bar">
+            <button type="button" class="act-btn act-burst" id="btn-burst">⚡ Burst 6 Saves (Session B)</button>
+            <button type="button" class="act-btn act-read" id="btn-open-a">👆 Open Cached Session A</button>
+            <button type="button" class="act-btn act-del" id="btn-del-b">🗑️ Delete B &amp; Read B</button>
+            <button type="button" class="act-btn" id="btn-replay">▶ Replay Race</button>
+          </div>
+        </div>
+
+        <div class="sim-boards">
+          <!-- BEFORE: Single serialized queue -->
+          <div class="board-card is-before" id="board-before">
+            <div class="board-top">
+              <div class="board-title-wrap">
+                <strong id="b-title">Before · Single Serial Queue</strong>
+                <span class="sub-code">enqueue(pending)</span>
+              </div>
+              <div class="metrics-badges">
+                <span class="stat-chip" id="b-puts">Disk writes: 7</span>
+                <span class="verdict-pill fail" id="b-latency">Open A: 120 ms (blocked!) ✗</span>
+              </div>
+            </div>
+
+            <div class="lane-row">
+              <div class="lane-name">
+                <strong id="b-lane-label">1 Shared RW Queue</strong>
+                <span id="b-lane-sub">Reads queue behind saves &amp; also write touched</span>
+              </div>
+              <div class="tunnel single-tunnel" id="b-tunnel"></div>
+            </div>
+          </div>
+
+          <!-- AFTER: Dual lane (Readonly fast lane + Coalesced write lane + Delete shield) -->
+          <div class="board-card is-after" id="board-after">
+            <div class="board-top">
+              <div class="board-title-wrap">
+                <strong id="a-title">After #1143 · Dual Lanes + Coalescing</strong>
+                <span class="sub-code">readonly + queuedWrites Map</span>
+              </div>
+              <div class="metrics-badges">
+                <span class="stat-chip good" id="a-puts">Disk writes: 1</span>
+                <span class="verdict-pill pass" id="a-latency">Open A: 2.8 ms (instant!) ✓</span>
+              </div>
+            </div>
+
+            <div class="lane-row">
+              <div class="lane-name">
+                <strong class="fast-txt" id="a-lane1-label">Fast Lane (Read-Only)</strong>
+                <span id="a-lane1-sub">0 queue wait · 0 disk writes</span>
+              </div>
+              <div class="tunnel fast-tunnel" id="a-fast-tunnel"></div>
+            </div>
+
+            <div class="lane-row">
+              <div class="lane-name">
+                <strong id="a-lane2-label">Background Write Lane</strong>
+                <span id="a-lane2-sub">Same-session saves merge into 1 slot</span>
+              </div>
+              <div class="tunnel write-tunnel" id="a-write-tunnel"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chip-legend">
+          <span class="leg"><span class="dot d-inflight" aria-hidden="true"></span> <span id="leg-inflight">Writing to disk now</span></span>
+          <span class="leg"><span class="dot d-stale" aria-hidden="true"></span> <span id="leg-stale">Outdated save (wasted work in Before / merged away in After)</span></span>
+          <span class="leg"><span class="dot d-latest" aria-hidden="true"></span> <span id="leg-latest">Latest coalesced save</span></span>
+          <span class="leg"><span class="dot d-read" aria-hidden="true"></span> <span id="leg-read">Open Session A (user click)</span></span>
+          <span class="leg"><span class="dot d-shield" aria-hidden="true"></span> <span id="leg-shield">Delete shield (cancels save &amp; blocks zombie read)</span></span>
+        </div>
+      </section>
+
+      <!-- CHART 2: Real Measured Benchmark Bars (36.21 MiB Burst) -->
+      <section class="bench-card">
+        <h2 id="bench-heading">2. Measured Impact Under 36 MiB Background Save Burst (28 Saves)</h2>
+
+        <div class="bench-grid">
+          <div class="bench-box">
+            <h3 id="bm1-title">Time to Open Unrelated Cached Session A</h3>
+            <div class="bar-group">
+              <div class="bar-label">
+                <span id="bm-before-1">Before (queued behind 28 writes)</span>
+                <strong class="bad-num">119.74 ms</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill fill-bad" style="width: 100%"><span id="bm-slow-bar">26× slower</span></div>
+              </div>
+            </div>
+            <div class="bar-group">
+              <div class="bar-label">
+                <span id="bm-after-1">After #1143 (direct read-only)</span>
+                <strong class="good-num">2.82 ms</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill fill-good" style="width: 2.5%"></div>
+                <span class="bar-outside-tag" id="bm1-win">42× faster ✓</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bench-box">
+            <h3 id="bm2-title">Actual Browser Disk Writes (IndexedDB put)</h3>
+            <div class="bar-group">
+              <div class="bar-label">
+                <span id="bm-before-2">Before (28 saves + 1 read-touch write)</span>
+                <strong class="bad-num" id="bm-29">29 writes</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill fill-bad" style="width: 100%"><span>29× put()</span></div>
+              </div>
+            </div>
+            <div class="bar-group">
+              <div class="bar-label">
+                <span id="bm-after-2">After #1143 (coalesced latest snapshot)</span>
+                <strong class="good-num" id="bm-1">1 write</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill fill-good" style="width: 3.5%"></div>
+                <span class="bar-outside-tag" id="bm2-win">−96% disk writes ✓</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHART 3: Anti-Zombie Delete Guard Diagram -->
+      <section class="guard-card">
+        <h2 id="guard-heading">3. Why Did Old Code Lock Reads in the Queue? (Anti-Zombie Delete Guard)</h2>
+        <div class="guard-grid">
+          <div class="guard-flow is-bad">
+            <div class="gf-head">
+              <strong id="gf-bad-title">Naive Unqueued Read (Bug Without Guard)</strong>
+              <span class="verdict-pill fail" id="gf-bad-pill">Zombie Data ✗</span>
+            </div>
+            <div class="flow-steps" id="gf-bad-steps"></div>
+          </div>
+
+          <div class="guard-flow is-good">
+            <div class="gf-head">
+              <strong id="gf-good-title">PR #1143 Dual Delete Shield</strong>
+              <span class="verdict-pill pass" id="gf-good-pill">Safe &amp; Fast ✓</span>
+            </div>
+            <div class="flow-steps" id="gf-good-steps"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsed code & table drawer -->
+      <details class="tech-drawer">
+        <summary id="drawer-summary">Code diff &amp; benchmark table</summary>
+        <div class="drawer-body">
+          <div class="code-compare">
+            <div>
+              <h3 id="code-before-h">Before (Single Queue + Read-Write Touch)</h3>
+              <pre><code>read(id) {
+  return enqueue(() => transaction((store, finish) => {
+    // Waited behind all writes, AND wrote touched timestamp on every read:
+    store.put({ ...row, touched: Date.now() })
+    finish(value)
+  }))
+}</code></pre>
+            </div>
+            <div>
+              <h3 id="code-after-h">After #1143 (Readonly + Delete Guard + Coalesced Map)</h3>
+              <pre><code>read(id) {
+  return readCached(owner, scope, id, () =>
+    transaction((store, finish) => {
+      finish(value)
+    }, "readonly")
+  )
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <caption id="table-caption">PR #1143 Behavior &amp; Benchmark Summary</caption>
+              <thead>
+                <tr>
+                  <th scope="col" id="th-metric">Scenario</th>
+                  <th scope="col" id="th-old">Before</th>
+                  <th scope="col" id="th-new">After (#1143)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" id="tr1-k">Open Session A during 28-save burst on B</th>
+                  <td>119.74 ms</td>
+                  <td>2.82 ms</td>
+                </tr>
+                <tr>
+                  <th scope="row" id="tr2-k">IndexedDB put() writes executed</th>
+                  <td>29</td>
+                  <td>1</td>
+                </tr>
+                <tr>
+                  <th scope="row" id="tr3-k">Delete Session B while B is saving</th>
+                  <td id="tr3-old">Waits in queue</td>
+                  <td id="tr3-new">Cancels in-flight B &amp; hides B immediately</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </main>
+
+    <footer>
+      <span><code>yet-another-ai/deskfleet#1143</code></span>
+      <span>
+        <a href="https://codesandbox.io/s/github/LemonNekoGH/pr-demos/tree/main/yet-another-ai/deskfleet/pr-1143">CodeSandbox</a>
+        ·
+        <a href="https://github.com/LemonNekoGH/pr-demos">LemonNekoGH/pr-demos</a>
+      </span>
+    </footer>
+  </div>
+
+  <script src="./demo.js"></script>
+</body>
+</html>
