@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>PR #1153 Month-End Billing Anchor Demo | PR Demos</title>
+  <title>PR #1153 Interactive Visual Demo | PR Demos</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -12,139 +12,217 @@
 
   <div class="container">
     <header class="topbar">
-      <div>
+      <div class="title-group">
         <div class="eyebrow">
-          <a href="../../../" id="nav-home">PR Demos</a>
+          <a href="../../../">PR Demos</a>
           <span aria-hidden="true">/</span>
           <a href="https://github.com/yet-another-ai/deskfleet/pull/1153">yet-another-ai/deskfleet #1153</a>
         </div>
-        <h1 id="page-title" tabindex="-1">Why Subtracting 1 Month Broke CI 58 Days Later on Dec 31</h1>
+        <h1 id="page-title" tabindex="-1">Why Subtracting 1 Month Froze the Billing Line on Dec 31</h1>
         <p class="subtitle" id="page-subtitle">
-          Interactive simulation of Cloudflare TURN 24-hour usage splitting across monthly billing boundaries,
-          the 4-commit git history behind <code>checked_sub_months(1)</code>, and why <code>anchor = now + 10_000</code> works on all 366 calendar days.
+          Drag "Today" left and right: watch the 24-hour pass move forward while the old billing cutoff line hits last month's missing day and gets stuck behind.
         </p>
       </div>
       <div class="topbar-actions">
-        <button type="button" id="lang-en" aria-pressed="true"><span lang="en">English</span></button>
         <button type="button" id="lang-zh" aria-pressed="false"><span lang="zh-CN">中文</span></button>
-        <a class="link-btn" href="https://github.com/yet-another-ai/deskfleet/pull/1153" id="pr-link">View PR #1153</a>
+        <button type="button" id="lang-en" aria-pressed="true"><span lang="en">English</span></button>
+        <a class="link-btn" href="https://github.com/yet-another-ai/deskfleet/pull/1153" id="pr-link">PR #1153</a>
       </div>
     </header>
 
     <main id="main-content">
-      <section class="panel">
-        <div class="controls-header">
-          <label for="day-slider" id="slider-label">Simulate Wall-Clock Test Date (UTC)</label>
-          <span class="active-date-badge" id="active-date-badge">2026-12-31T08:07:30Z</span>
+      <section class="stage-card">
+        <div class="scene-bar">
+          <div class="scene-pills" id="scene-pills"></div>
+          <button type="button" class="play-btn" id="play-btn">▶ Play</button>
         </div>
-        <span class="hint-text" id="day-slider-hint">
-          Drag across 500 calendar days (Oct 28, 2026 – Mar 10, 2028, including Leap Year Feb 29, 2028) or pick a historical milestone below.
-        </span>
-        <input
-          type="range"
-          id="day-slider"
-          min="0"
-          max="499"
-          value="64"
-          aria-describedby="day-slider-hint"
-        >
-        <div class="preset-row" id="preset-row"></div>
-      </section>
 
-      <div class="comparison-grid">
-        <section class="sim-card" id="card-before">
-          <div class="sim-card-head">
-            <div>
-              <h2 id="before-title">Before PR #1153 (<code>checked_sub_months(1)</code>)</h2>
-            </div>
-            <span class="status-pill" id="before-pill">PANIC</span>
+        <div class="scrubber-box">
+          <div class="scrubber-label-row">
+            <label for="day-slider" id="slider-label">Drag "Today" across month-end:</label>
+            <span class="today-readout" id="today-readout">Dec 31, 2026</span>
           </div>
-          <pre class="code-chip"><code>let boundary = DateTime::from_timestamp_millis(now + 10_000).unwrap();
-let anchor = boundary.checked_sub_months(Months::new(1)).unwrap();</code></pre>
-          <dl class="kv-list" id="before-kv"></dl>
-          <div class="timeline-box" id="before-timeline"></div>
-          <div class="explain-banner" id="before-explain"></div>
-        </section>
-
-        <section class="sim-card" id="card-after">
-          <div class="sim-card-head">
-            <div>
-              <h2 id="after-title">After PR #1153 (<code>anchor = now + 10_000</code>)</h2>
-            </div>
-            <span class="status-pill" id="after-pill">PASS</span>
-          </div>
-          <pre class="code-chip"><code>// Direct future billing boundary (+10s), zero month subtraction:
-let anchor = now + 10_000;</code></pre>
-          <dl class="kv-list" id="after-kv"></dl>
-          <div class="timeline-box" id="after-timeline"></div>
-          <div class="explain-banner" id="after-explain"></div>
-        </section>
-      </div>
-
-      <section class="panel">
-        <h2 id="history-heading">4-Chapter Git Detective Story: Why Was It Written That Way &amp; Why Did It Hide Until Today?</h2>
-        <p class="panel-desc" id="history-desc">
-          Select each commit in chronological order to see why the original author could not write <code>anchor = now + 10_000</code> on Nov 3, and how Nov 30 quietly unlocked the fix.
-        </p>
-
-        <div class="chapters-nav" id="chapters-nav"></div>
-        <article class="chapter-detail" id="chapter-detail"></article>
-
-        <div class="whatif-bar">
-          <span id="whatif-text">
-            Curious what would have happened on Nov 3, 2026 if PR #305 had tried <code>anchor = now + 10_000</code> against the old Oct 28 <code>period_at</code> (before PR #725)?
+          <span class="visually-hidden" id="day-slider-hint">
+            Move between the last 6 days of the selected month to see where the 24-hour pass and monthly cutoff line land.
           </span>
-          <button type="button" id="whatif-toggle" aria-pressed="false">
-            Simulate Pre-#725 period_at (Oct 28)
-          </button>
+          <div class="aligned-slider-track">
+            <input
+              type="range"
+              id="day-slider"
+              min="0"
+              max="5"
+              step="1"
+              value="5"
+              aria-describedby="day-slider-hint"
+            >
+          </div>
         </div>
+
+        <!-- 7-column synchronized ruler -->
+        <div class="ruler-board" id="ruler-board">
+          <!-- Column headers: 6 selectable days + 1 tomorrow overflow day -->
+          <div class="ruler-row header-row">
+            <div class="row-label" id="hdr-row-label">Calendar Day</div>
+            <div class="cols-7" id="day-headers"></div>
+          </div>
+
+          <!-- Track 1: Last month lookup (why subtracting 1 month hits a brick wall) -->
+          <div class="ruler-row">
+            <div class="row-label">
+              <strong id="row1-title">Step 1 · Jump back 1 month</strong>
+              <span class="row-sub" id="row1-sub">Old test looked up same day last month</span>
+            </div>
+            <div class="cols-7 track-cells" id="prev-month-cells">
+              <!-- Dynamic cells + moving lookup ring -->
+            </div>
+          </div>
+
+          <!-- Track 2: Before PR #1153 -->
+          <div class="ruler-row track-before" id="row-before">
+            <div class="row-label">
+              <div class="row-title-line">
+                <strong id="row2-title">Before (#305)</strong>
+                <span class="verdict-pill" id="before-pill">FAIL</span>
+              </div>
+              <span class="row-sub" id="row2-sub">Cutoff returns from last month's landed day</span>
+            </div>
+            <div class="cols-7 timeline-lane" id="lane-before">
+              <div class="grid-ticks" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="missed-gap" id="before-gap" hidden>
+                <span id="before-gap-label">Stuck 1 day behind!</span>
+              </div>
+              <div class="pass-window" id="before-window">
+                <div class="piece piece-a" id="before-piece-a">M1</div>
+                <div class="piece piece-b" id="before-piece-b">24h Pass</div>
+              </div>
+              <div class="cutoff-marker marker-before" id="before-cutoff">
+                <span class="scissor-tag" id="before-scissor-tag">✂ Cutoff</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Track 3: After PR #1153 -->
+          <div class="ruler-row track-after" id="row-after">
+            <div class="row-label">
+              <div class="row-title-line">
+                <strong id="row3-title">After (#1153)</strong>
+                <span class="verdict-pill pass" id="after-pill">2 Pieces ✓</span>
+              </div>
+              <span class="row-sub" id="row3-sub">Pin cutoff directly at Today + 10s</span>
+            </div>
+            <div class="cols-7 timeline-lane" id="lane-after">
+              <div class="grid-ticks" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="pass-window is-split" id="after-window">
+                <div class="piece piece-a" id="after-piece-a">M1</div>
+                <div class="piece piece-b" id="after-piece-b">M2 (24h)</div>
+              </div>
+              <div class="cutoff-marker marker-after" id="after-cutoff">
+                <span class="scissor-tag" id="after-scissor-tag">✂ Cutoff</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="live-summary" id="live-summary" role="status" aria-live="polite"></div>
       </section>
 
-      <section class="panel">
-        <div class="heatmap-header">
+      <!-- 3 bite-sized plain-language cards (zero code!) -->
+      <section class="why-grid" aria-labelledby="why-heading">
+        <h2 class="visually-hidden" id="why-heading">Three Plain-Language Takeaways</h2>
+        <article class="why-card">
+          <h3 id="why1-title">1. What is being tested?</h3>
+          <p id="why1-body">
+            A 24-hour relay pass that crosses a monthly billing line must be split into <strong>2 separate monthly bills</strong> (before &amp; after the line).
+          </p>
+        </article>
+        <article class="why-card">
+          <h3 id="why2-title">2. Why did it jump back 1 month?</h3>
+          <p id="why2-body">
+            When written on Nov 3, the billing calculator rejected future dates, forcing a "-1 month" detour. On Nov 30, free-trial support unlocked future dates.
+          </p>
+        </article>
+        <article class="why-card">
+          <h3 id="why3-title">3. Why did it blow up on Dec 31?</h3>
+          <p id="why3-body">
+            Nov 3 – Dec 30 never hit a shorter previous month. Dec 31 was the first day where last month (Nov, 30 days) lacked day 31, trapping the line on Dec 30.
+          </p>
+        </article>
+      </section>
+
+      <!-- Full-Year 365/366-Day Exploding Calendar with Dashed Clamping Arrows -->
+      <section class="year-strip-card">
+        <div class="year-strip-head">
           <div>
-            <h2 id="heatmap-heading">Full-Year Failure Calendar (2027 Non-Leap Year: 7 Failure Days)</h2>
-            <p class="panel-desc" id="heatmap-desc">
-              Click any day in 2027 to jump the simulator above to that date. Every month-end day whose date number exceeds the previous month's length fails under <code>checked_sub_months(1)</code>.
+            <h2 id="year-heading">Full-Year 365-Day Failure Calendar (Dashed Lines Show Clamped -1 Month Landing)</h2>
+            <p class="year-sub" id="year-sub">
+              Click any day square to load it into the timeline slider above. Dashed arrows show where each red failing date lands after subtracting 1 month.
             </p>
           </div>
-          <div class="legend">
-            <span class="legend-item"><span class="swatch pass" aria-hidden="true"></span> <span id="legend-pass">358 Passing Days</span></span>
-            <span class="legend-item"><span class="swatch fail" aria-hidden="true"></span> <span id="legend-fail">7 Failing Days (Clamped!)</span></span>
+          <div class="year-controls">
+            <button type="button" id="cal-year-2027" aria-pressed="true">2027 (7 fail days)</button>
+            <button type="button" id="cal-year-2028" aria-pressed="false">2028 Leap Year (6 fail days)</button>
           </div>
         </div>
 
-        <div class="months-grid" id="months-grid"></div>
+        <div class="cal-legend">
+          <span class="leg-item"><span class="leg-box pass" aria-hidden="true"></span> <span id="leg-pass">Passes (no clamping)</span></span>
+          <span class="leg-item"><span class="leg-box fail" aria-hidden="true"></span> <span id="leg-fail">Fails (day &gt; last month)</span></span>
+          <span class="leg-item"><span class="leg-box target" aria-hidden="true"></span> <span id="leg-target">Clamped landing day (-1 month)</span></span>
+          <span class="leg-item"><span class="leg-line" aria-hidden="true"></span> <span id="leg-arrow">-1 month truncation jump</span></span>
+        </div>
 
-        <div class="table-scroll">
-          <table>
-            <caption id="table-caption">All Calendar Dates Where checked_sub_months(1) Breaks Period Splitting</caption>
-            <thead>
-              <tr>
-                <th scope="col" id="th-date">UTC Test Date</th>
-                <th scope="col" id="th-prev">boundary - 1 Month (Clamped Anchor)</th>
-                <th scope="col" id="th-shifted">Shifted Billing Rollover</th>
-                <th scope="col" id="th-old">Before (#305)</th>
-                <th scope="col" id="th-new">After (#1153)</th>
-              </tr>
-            </thead>
-            <tbody id="failure-table-body"></tbody>
-          </table>
+        <div class="calendar-stage" id="calendar-stage">
+          <div class="months-grid" id="months-grid"></div>
+          <svg class="clamp-arrows-svg" id="clamp-arrows-svg" aria-hidden="true"></svg>
         </div>
       </section>
 
-      <section class="panel">
-        <h2 id="rootcause-heading">Immediate Unblock vs. Long-Term Architectural Fix</h2>
-        <p class="panel-desc" id="rootcause-body">
-          PR #1153 is a 1-line surgical fix that makes the month-crossing assertion hold on all 366 calendar days without touching production billing logic.
-          The deeper architectural lesson is that <code>ControlStore::prepare_cloudflare_turn_usage</code> currently reads real wall-clock <code>now_ms()</code> directly:
-          injecting a controllable clock into <code>ControlStore</code> in a dedicated follow-up PR will let billing and TURN tests pin deterministic timestamps (including <code>Dec 31</code>, <code>Mar 31</code>, and <code>Feb 29</code>) on every CI run regardless of the real calendar date.
-        </p>
-      </section>
+      <!-- Optional technical drawer: hidden by default so zero code clutter! -->
+      <details class="tech-drawer">
+        <summary id="drawer-summary">Show Rust code diff &amp; all 7 affected calendar dates (optional)</summary>
+        <div class="drawer-body">
+          <div class="code-compare">
+            <div>
+              <h3 id="code-before-h">Before (PR #305 · Nov 3, 2026)</h3>
+              <pre><code>let now = now_ms();
+let boundary = DateTime::from_timestamp_millis(now + 10_000).unwrap();
+// Clamps 31 -> 30 whenever previous month has 30 days (or 28/29 in Feb):
+let anchor = boundary.checked_sub_months(Months::new(1)).unwrap();</code></pre>
+            </div>
+            <div>
+              <h3 id="code-after-h">After (PR #1153 · Dec 31, 2026)</h3>
+              <pre><code>let now = now_ms();
+// Direct future anchor (+10s), zero month subtraction.
+// Long-term root fix: inject a controllable clock into ControlStore.
+let anchor = now + 10_000;</code></pre>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <caption id="table-caption">All 7 Non-Leap Calendar Dates Where Subtracting 1 Month Clamps the Cutoff Line</caption>
+              <thead>
+                <tr>
+                  <th scope="col" id="th-date">Test Date</th>
+                  <th scope="col" id="th-prev">Last Month Landed Day</th>
+                  <th scope="col" id="th-shifted">Stuck Cutoff Line</th>
+                  <th scope="col" id="th-old">Before (#305)</th>
+                  <th scope="col" id="th-new">After (#1153)</th>
+                </tr>
+              </thead>
+              <tbody id="failure-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
     </main>
 
     <footer>
-      <span id="footer-left">Exact JavaScript port of <code>crates/control-store/src/billing/period.rs</code> &amp; <code>cloudflare_turn/usage.rs</code>.</span>
+      <span id="footer-left">Interactive visual explanation for <code>yet-another-ai/deskfleet#1153</code>.</span>
       <span>
         <a href="https://codesandbox.io/s/github/LemonNekoGH/pr-demos/tree/main/yet-another-ai/deskfleet/pr-1153">Open in CodeSandbox</a>
         ·
