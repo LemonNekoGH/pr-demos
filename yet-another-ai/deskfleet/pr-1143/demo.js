@@ -57,21 +57,36 @@
       bm29: "29 writes",
       bm1: "1 write",
       bm2Win: "−96% writes ✓",
-      guardHeading: "3. Why Did Old Code Queue Reads? (Preventing Zombie Deleted Sessions)",
-      gfBadTitle: "Naive Unqueued Read (No Shield)",
-      gfBadPill: "Zombie Bug ✗",
-      gfBadSteps: [
-        ["Step 1", "Slow save B starts encoding"],
-        ["Step 2", "User deletes Session B"],
-        ["Step 3", "Slow save finishes & resurrects B! 💥"]
-      ],
-      gfGoodTitle: "PR #1143 Delete Shield",
-      gfGoodPill: "0 Zombies ✓",
-      gfGoodSteps: [
-        ["Step 1", "User deletes Session B"],
-        ["Step 2", "In-flight & queued B marked cancelled ✕"],
-        ["Step 3", "Read B returns empty; Read A still 2.8 ms ✓"]
-      ],
+      guardHeading: "3. Watch Slow Save Overwrite Deleted Session B on Disk (Drag or Play)",
+      zPlay: "▶ Play Zombie Race",
+      zPause: "⏸ Pause",
+      zm0: "① Save B enters pipe",
+      zm35: "② 🗑️ Delete wipes B",
+      zm75: "③ 💥 Slow save hits disk",
+      zm95: "④ 🔄 UI reload",
+      gfBadTitle: "Without Guard · Slow Save Rewrites Deleted B",
+      gfGoodTitle: "PR #1143 · Cut Mid-Pipe + Delete Shield",
+      stUi: "📱 Sidebar",
+      stPipe: "⚙️ Background Save Pipe ⇢",
+      stDisk: "💽 Disk",
+      pktFlying: "📦 Save B",
+      pktKilled: "✕ Dropped",
+      uiA: "Session A",
+      uiBAlive: "Session B",
+      uiBDeleted: "🗑️ Deleted",
+      uiBZombie: "👻 B Back!",
+      diskBOld: "💾 B (old)",
+      diskBWiped: "[ Empty ]",
+      diskBZombie: "💥 B written!",
+      diskBClean: "✨ Empty ✓",
+      gateTag: "✂ cancelled",
+      badReadback: "⇠ Disk reloads rewritten B back into UI!",
+      goodReadback: "🛡️ Read B blocked · Disk stays empty ✓",
+      pillBadPre: "Saving B...",
+      pillBadMid: "Packet still flying!",
+      pillBadBoom: "Zombie on Disk! ✗",
+      pillGoodPre: "Saving B...",
+      pillGoodSafe: "Cut & Clean ✓",
       drawerSummary: "Code diff & benchmark table",
       codeBeforeH: "Before (Single Queue + Read-Write Touch)",
       codeAfterH: "After #1143 (Readonly + Delete Shield + Map)",
@@ -140,21 +155,36 @@
       bm29: "29 次写盘",
       bm1: "1 次写盘",
       bm2Win: "减少 96% 写盘 ✓",
-      guardHeading: "3. 当初为什么不敢把「读」拆出来？（防删除后「诈尸」双护栏）",
-      gfBadTitle: "若无护栏直接拆开读（会出诈尸 Bug）",
-      gfBadPill: "已删会话复活 ✗",
-      gfBadSteps: [
-        ["① 慢保存开始", "会话 B 正在后台序列化准备写盘"],
-        ["② 用户点删除 B", "用户把会话 B 删了"],
-        ["③ 慢保存晚一步落盘", "B 又被写回磁盘，刷新诈尸复活! 💥"]
-      ],
-      gfGoodTitle: "PR #1143 双重删除护栏",
-      gfGoodPill: "既秒开又防诈尸 ✓",
-      gfGoodSteps: [
-        ["① 用户点删除 B", "记录 B 进入删除屏蔽名单"],
-        ["② 掐断在途保存", "正在写和排队的 B 立刻标 cancelled 丢弃 ✕"],
-        ["③ 精准拦截", "读 B 直接返回空；读无关会话 A 照样 2.8ms 秒开 ✓"]
-      ],
+      guardHeading: "3. 后台慢写盘如何把刚删掉的会话「又写回磁盘」？（点播放或拖动滑块）",
+      zPlay: "▶ 播放「删后写回」动画",
+      zPause: "⏸ 暂停",
+      zm0: "① B 进管道准备写盘",
+      zm35: "② 🗑️ 用户删空磁盘 B",
+      zm75: "③ 💥 慢数据包撞进空磁盘",
+      zm95: "④ 🔄 界面重新读出 B",
+      gfBadTitle: "无护栏直接拆开 · 管道余孽把空磁盘重新填上",
+      gfGoodTitle: "PR #1143 · 半路闸门掐断 + 读取屏蔽",
+      stUi: "📱 会话列表",
+      stPipe: "⚙️ 后台写盘管道 ⇢",
+      stDisk: "💽 本地磁盘",
+      pktFlying: "📦 B 快照",
+      pktKilled: "✕ 已丢弃",
+      uiA: "会话 A",
+      uiBAlive: "会话 B",
+      uiBDeleted: "🗑️ 已删消失",
+      uiBZombie: "👻 B 诈尸!",
+      diskBOld: "💾 B 缓存",
+      diskBWiped: "[ 空 · 已删 ]",
+      diskBZombie: "💥 B 又被写回!",
+      diskBClean: "✨ 保持为空 ✓",
+      gateTag: "✂ 半路掐断",
+      badReadback: "⇠ 磁盘把刚被重新写回来的 B 又读回界面！",
+      goodReadback: "🛡️ 管道已掐断 · 磁盘干干净净 ✓",
+      pillBadPre: "后台打包中...",
+      pillBadMid: "⚠️ 管道里的包还在飞!",
+      pillBadBoom: "已删数据被写回! ✗",
+      pillGoodPre: "后台打包中...",
+      pillGoodSafe: "半路掐断 · 零诈尸 ✓",
       drawerSummary: "展开核心代码对比与实测数据表",
       codeBeforeH: "修复前（读写全挤单队列 + 读时顺带写盘）",
       codeAfterH: "修复后 #1143（只读事务 + 删除护栏 + Map 合并）",
@@ -204,8 +234,61 @@
     afterDeleteShieldB: false,
     afterDiskPuts: 2,
 
-    timerId: null
+    timerId: null,
+
+    // Section 3 continuous timeline (0..100), defaulting to 92 so the full zombie write-back is visible at a glance,
+    // and clicking Play animates smoothly from 0 -> 100!
+    zombieProgress: 92,
+    zombieRafId: null
   };
+
+  const zombieSlider = document.getElementById("zombie-slider");
+  const zombiePlayBtn = document.getElementById("btn-zombie-play");
+
+  function updateZombieRangeFallback() {
+    if (typeof CSS !== "undefined" && !CSS.supports("accent-color", "auto")) {
+      zombieSlider.style.setProperty("--progress", `${zombieSlider.value}%`);
+    }
+  }
+
+  function stopZombieAnim() {
+    if (state.zombieRafId !== null) {
+      cancelAnimationFrame(state.zombieRafId);
+      state.zombieRafId = null;
+    }
+  }
+
+  function toggleZombieAnim() {
+    if (state.zombieRafId !== null) {
+      stopZombieAnim();
+      render();
+      return;
+    }
+    if (state.zombieProgress >= 99) {
+      state.zombieProgress = 0;
+      zombieSlider.value = "0";
+      updateZombieRangeFallback();
+    }
+    let lastTs = null;
+    const durationMs = 3600; // 3.6s smooth traversal across 0 -> 100
+    function step(ts) {
+      if (lastTs === null) lastTs = ts;
+      const dt = ts - lastTs;
+      lastTs = ts;
+      state.zombieProgress = Math.min(100, state.zombieProgress + (dt / durationMs) * 100);
+      zombieSlider.value = String(Math.round(state.zombieProgress));
+      updateZombieRangeFallback();
+      renderZombieMachine(I18N[state.lang]);
+      if (state.zombieProgress < 100) {
+        state.zombieRafId = requestAnimationFrame(step);
+      } else {
+        state.zombieRafId = null;
+        render();
+      }
+    }
+    state.zombieRafId = requestAnimationFrame(step);
+    render();
+  }
 
   function stopDrain() {
     if (state.timerId !== null) {
@@ -351,21 +434,129 @@
     return s;
   }
 
-  function renderGuardSteps(containerId, steps, finalCls) {
-    const el = document.getElementById(containerId);
-    el.innerHTML = "";
-    steps.forEach(([num, txt], idx) => {
-      const box = document.createElement("div");
-      box.className = "f-step" + (idx === steps.length - 1 ? " " + finalCls : "");
-      const s1 = document.createElement("span");
-      s1.className = "fs-num";
-      s1.textContent = num;
-      const s2 = document.createElement("span");
-      s2.className = "fs-txt";
-      s2.textContent = txt;
-      box.append(s1, s2);
-      el.appendChild(box);
-    });
+  function renderZombieMachine(t) {
+    const p = state.zombieProgress;
+    zombiePlayBtn.textContent = state.zombieRafId !== null ? t.zPause : t.zPlay;
+
+    document.getElementById("zm-0").textContent = t.zm0;
+    document.getElementById("zm-35").textContent = t.zm35;
+    document.getElementById("zm-75").textContent = t.zm75;
+    document.getElementById("zm-95").textContent = t.zm95;
+    document.getElementById("zm-0").className = "zm is-reached";
+    document.getElementById("zm-35").className = "zm" + (p >= 35 ? " is-reached" : "");
+    document.getElementById("zm-75").className = "zm" + (p >= 75 ? " is-reached" : "");
+    document.getElementById("zm-95").className = "zm" + (p >= 90 ? " is-reached" : "");
+
+    document.getElementById("st-ui-1").textContent = t.stUi;
+    document.getElementById("st-ui-2").textContent = t.stUi;
+    document.getElementById("ui-a-1").textContent = t.uiA;
+    document.getElementById("ui-a-2").textContent = t.uiA;
+    document.getElementById("st-pipe-1").textContent = t.stPipe;
+    document.getElementById("st-pipe-2").textContent = t.stPipe;
+    document.getElementById("st-disk-1").textContent = t.stDisk;
+    document.getElementById("st-disk-2").textContent = t.stDisk;
+    document.getElementById("good-gate-tag").textContent = t.gateTag;
+    document.getElementById("bad-readback-txt").textContent = t.badReadback;
+    document.getElementById("good-readback-txt").textContent = t.goodReadback;
+
+    const badUiB = document.getElementById("bad-ui-b");
+    const goodUiB = document.getElementById("good-ui-b");
+    const badDiskB = document.getElementById("bad-disk-b");
+    const goodDiskB = document.getElementById("good-disk-b");
+    const badPkt = document.getElementById("bad-packet");
+    const goodPkt = document.getElementById("good-packet");
+    const goodGate = document.getElementById("good-gate");
+    const badReadback = document.getElementById("bad-readback");
+    const goodReadback = document.getElementById("good-readback");
+    const badPill = document.getElementById("gf-bad-pill");
+    const goodPill = document.getElementById("gf-good-pill");
+
+    if (p < 35) {
+      // Phase 1: Packet enters pipe (0 -> 44%), B still exists on UI and Disk
+      const x = (p / 35) * 44;
+      badPkt.style.setProperty("--pkt-x", x.toFixed(1));
+      badPkt.className = "save-packet";
+      badPkt.textContent = t.pktFlying;
+
+      goodPkt.style.setProperty("--pkt-x", x.toFixed(1));
+      goodPkt.className = "save-packet";
+      goodPkt.textContent = t.pktFlying;
+      goodGate.hidden = true;
+
+      badUiB.className = "ui-slot slot-normal";
+      badUiB.textContent = t.uiBAlive;
+      goodUiB.className = "ui-slot slot-normal";
+      goodUiB.textContent = t.uiBAlive;
+
+      badDiskB.className = "disk-slot slot-normal";
+      badDiskB.textContent = t.diskBOld;
+      goodDiskB.className = "disk-slot slot-normal";
+      goodDiskB.textContent = t.diskBOld;
+
+      badReadback.hidden = true;
+      goodReadback.hidden = true;
+      badPill.textContent = t.pillBadPre;
+      goodPill.textContent = t.pillGoodPre;
+    } else if (p < 75) {
+      // Phase 2: User deleted B! Disk slot B is wiped empty!
+      // Bad packet keeps flying (44% -> 179%) toward empty disk; Good packet is cut at gate (44%)!
+      const badX = 44 + ((p - 35) / 40) * (179 - 44);
+      badPkt.style.setProperty("--pkt-x", badX.toFixed(1));
+      badPkt.className = "save-packet";
+      badPkt.textContent = t.pktFlying;
+
+      goodPkt.style.setProperty("--pkt-x", "44");
+      goodPkt.className = "save-packet is-killed";
+      goodPkt.textContent = t.pktKilled;
+      goodGate.hidden = false;
+
+      badUiB.className = "ui-slot slot-wiped";
+      badUiB.textContent = t.uiBDeleted;
+      goodUiB.className = "ui-slot slot-wiped";
+      goodUiB.textContent = t.uiBDeleted;
+
+      badDiskB.className = "disk-slot slot-wiped";
+      badDiskB.textContent = t.diskBWiped;
+      goodDiskB.className = "disk-slot slot-clean";
+      goodDiskB.textContent = t.diskBClean;
+
+      badReadback.hidden = true;
+      goodReadback.hidden = false;
+      badPill.textContent = t.pillBadMid;
+      goodPill.textContent = t.pillGoodSafe;
+    } else {
+      // Phase 3 & 4 (p >= 75): Slow packet slams into wiped Disk slot B and writes B BACK!
+      badPkt.style.setProperty("--pkt-x", "178");
+      badPkt.className = "save-packet is-landed";
+      badPkt.textContent = "📦⇢💥";
+
+      goodPkt.style.setProperty("--pkt-x", "44");
+      goodPkt.className = "save-packet is-killed";
+      goodPkt.textContent = t.pktKilled;
+      goodGate.hidden = false;
+
+      badDiskB.className = "disk-slot slot-zombie";
+      badDiskB.textContent = t.diskBZombie;
+      goodDiskB.className = "disk-slot slot-clean";
+      goodDiskB.textContent = t.diskBClean;
+
+      if (p >= 90) {
+        badUiB.className = "ui-slot slot-zombie";
+        badUiB.textContent = t.uiBZombie;
+        badReadback.hidden = false;
+      } else {
+        badUiB.className = "ui-slot slot-wiped";
+        badUiB.textContent = t.uiBDeleted;
+        badReadback.hidden = true;
+      }
+
+      goodUiB.className = "ui-slot slot-wiped";
+      goodUiB.textContent = t.uiBDeleted;
+      goodReadback.hidden = false;
+
+      badPill.textContent = t.pillBadBoom;
+      goodPill.textContent = t.pillGoodSafe;
+    }
   }
 
   function render() {
@@ -501,11 +692,8 @@
 
     document.getElementById("guard-heading").textContent = t.guardHeading;
     document.getElementById("gf-bad-title").textContent = t.gfBadTitle;
-    document.getElementById("gf-bad-pill").textContent = t.gfBadPill;
     document.getElementById("gf-good-title").textContent = t.gfGoodTitle;
-    document.getElementById("gf-good-pill").textContent = t.gfGoodPill;
-    renderGuardSteps("gf-bad-steps", t.gfBadSteps, "is-boom");
-    renderGuardSteps("gf-good-steps", t.gfGoodSteps, "is-safe");
+    renderZombieMachine(t);
 
     document.getElementById("drawer-summary").textContent = t.drawerSummary;
     document.getElementById("code-before-h").textContent = t.codeBeforeH;
@@ -526,6 +714,15 @@
   document.getElementById("btn-del-b").addEventListener("click", triggerDeleteB);
   document.getElementById("btn-replay").addEventListener("click", toggleReplayDrain);
 
+  zombieSlider.addEventListener("input", () => {
+    stopZombieAnim();
+    state.zombieProgress = Number(zombieSlider.value);
+    updateZombieRangeFallback();
+    renderZombieMachine(I18N[state.lang]);
+  });
+
+  zombiePlayBtn.addEventListener("click", toggleZombieAnim);
+
   document.getElementById("lang-zh").addEventListener("click", () => {
     state.lang = "zh";
     render();
@@ -536,5 +733,7 @@
     render();
   });
 
+  zombieSlider.value = String(state.zombieProgress);
+  updateZombieRangeFallback();
   render();
 })();
