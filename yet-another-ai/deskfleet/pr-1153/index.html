@@ -28,9 +28,89 @@
     </header>
 
     <main id="main-content">
+      <!-- CHART 0: Why Split? Visual Monthly Quota Overage Diagram -->
+      <section class="why-split-card">
+        <div class="why-split-head">
+          <h2 id="ws-heading">Why Must a Cross-Month 24h Pass Be Split?</h2>
+          <div class="session-pill-bar" aria-label="24-hour session sample">
+            <span class="sp-label" id="ws-sample-label">One 24h session:</span>
+            <span class="sp-seg seg-z1" id="ws-seg1">3 GB before reset</span>
+            <span class="sp-cut" id="ws-cut">✂ Monthly Reset</span>
+            <span class="sp-seg seg-z2" id="ws-seg2">5 GB after reset</span>
+          </div>
+        </div>
+
+        <div class="quota-compare-grid">
+          <!-- Left: Split properly -->
+          <div class="quota-box is-good">
+            <div class="qb-head">
+              <strong id="ws-good-title">Split into 2 Bills</strong>
+              <span class="verdict-pill pass" id="ws-good-pill">0 Overage ✓</span>
+            </div>
+
+            <div class="meter-row">
+              <div class="meter-meta">
+                <span id="ws-g-m1">Month ① (7 GB prior + 3 GB)</span>
+                <strong>10 / 10 GB</strong>
+              </div>
+              <div class="meter-track">
+                <div class="m-fill fill-prior" style="width: 46.67%"><span id="ws-g-prior1">7G</span></div>
+                <div class="m-fill fill-z1" style="width: 20%"><span>+3G</span></div>
+                <div class="limit-line" style="left: 66.67%"></div>
+              </div>
+            </div>
+
+            <div class="meter-row">
+              <div class="meter-meta">
+                <span id="ws-g-m2">Month ② (fresh quota + 5 GB)</span>
+                <strong>5 / 10 GB</strong>
+              </div>
+              <div class="meter-track">
+                <div class="m-fill fill-z2" style="width: 33.33%"><span>+5G</span></div>
+                <div class="limit-line" style="left: 66.67%"><span id="ws-limit-1">10G Limit</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Unsplit -->
+          <div class="quota-box is-bad">
+            <div class="qb-head">
+              <strong id="ws-bad-title">If Not Split (1 Mixed Bill)</strong>
+              <span class="verdict-pill fail" id="ws-bad-pill">Wrong Overage ✗</span>
+            </div>
+
+            <div class="meter-row">
+              <div class="meter-meta">
+                <span id="ws-b-m1">Lumped into Month ①</span>
+                <strong class="over-txt" id="ws-b-over1">15 / 10 GB (+5G over!)</strong>
+              </div>
+              <div class="meter-track">
+                <div class="m-fill fill-prior" style="width: 46.67%"><span id="ws-b-prior1">7G</span></div>
+                <div class="m-fill fill-z1" style="width: 20%"><span>+3G</span></div>
+                <div class="m-fill fill-over" style="width: 33.33%"><span id="ws-b-wrong1">+5G wrong!</span></div>
+                <div class="limit-line" style="left: 66.67%"></div>
+              </div>
+            </div>
+
+            <div class="meter-row">
+              <div class="meter-meta">
+                <span id="ws-b-m2">Or lumped into Month ②</span>
+                <strong class="over-txt" id="ws-b-over2">8 / 10 GB (3G eaten!)</strong>
+              </div>
+              <div class="meter-track">
+                <div class="m-fill fill-over" style="width: 20%"><span id="ws-b-wrong2">+3G old!</span></div>
+                <div class="m-fill fill-z2" style="width: 33.33%"><span>+5G</span></div>
+                <div class="limit-line" style="left: 66.67%"><span id="ws-limit-2">10G Limit</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- CHART 1: Two-Zone Billing Period Color Bands + 24h Window Scrubber -->
       <section class="stage-card">
         <div class="scene-bar">
+          <h2 class="stage-h2" id="stage-heading">2. Why Did the Split Test Fail on Dec 31?</h2>
           <div class="scene-pills" id="scene-pills"></div>
           <button type="button" class="play-btn" id="play-btn">▶ Play</button>
         </div>

@@ -74,6 +74,26 @@
       skip: "Skip to main content",
       title: "PR #1153 · Month-End Billing Split",
       prBtn: "PR #1153",
+      wsHeading: "1. Why Split a Cross-Month 24h Pass? (10 GB/mo Quota Example)",
+      wsSample: "24h Session:",
+      wsSeg1: "3 GB before reset",
+      wsCut: "✂ Quota Reset",
+      wsSeg2: "5 GB after reset",
+      wsGoodTitle: "Split into 2 Bills",
+      wsGoodPill: "0 Overage ✓",
+      wsGM1: "Month ① (7G used + 3G)",
+      wsGM2: "Month ② (0G used + 5G)",
+      wsPrior: "7G used",
+      wsLimit: "10G Limit",
+      wsBadTitle: "Not Split (1 Mixed Bill)",
+      wsBadPill: "Wrong Billing ✗",
+      wsBM1: "All lumped into Month ①",
+      wsBOver1: "15 / 10 GB (+5G overage!)",
+      wsBWrong1: "+5G over!",
+      wsBM2: "Or all lumped into Month ②",
+      wsBOver2: "8 / 10 GB (3G new quota eaten!)",
+      wsBWrong2: "+3G old!",
+      stageHeading: "2. Why Did the Split Test Fail on Dec 31?",
       play: "▶ Play",
       pause: "⏸ Pause",
       sliderLabel: "Slide Today:",
@@ -97,7 +117,7 @@
       keyZ1: "Billing Month ①",
       keyZ2: "Billing Month ② (renews on anchor day-of-month, NOT the 1st!)",
       key24h: "24h Pass (splits only if seam ✂ sits inside it)",
-      yearHeading: (y, n) => `${y} Full-Year Map (${n} Truncated Days)`,
+      yearHeading: (y, n) => `3. ${y} Full-Year Map (${n} Truncated Days)`,
       calBtn2027: "2027 (7)",
       calBtn2028: "2028 Leap (6)",
       legPass: "2 Bills ✓",
@@ -129,6 +149,26 @@
       skip: "跳转到主要内容",
       title: "PR #1153 · 月末账单切分演示",
       prBtn: "PR #1153",
+      wsHeading: "1. 为什么要把跨月 24h 流量包切开？（以每月 10 GB 额度为例）",
+      wsSample: "一次跨月 24h 连接：",
+      wsSeg1: "刷新前用 3G",
+      wsCut: "✂ 月结刷新点",
+      wsSeg2: "刷新后用 5G",
+      wsGoodTitle: "按分界线切成 2 笔账",
+      wsGoodPill: "零超额 ✓",
+      wsGM1: "上月账单 ①（已用 7G + 刷新前 3G）",
+      wsGM2: "新月账单 ②（刚刷新 0G + 刷新后 5G）",
+      wsPrior: "已用 7G",
+      wsLimit: "10G 上限",
+      wsBadTitle: "如果不切开（混成 1 笔账）",
+      wsBadPill: "算错账 ✗",
+      wsBM1: "若全算进上月 ① → 冤枉超额扣钱",
+      wsBOver1: "15 / 10 GB (爆表 +5G!)",
+      wsBWrong1: "+5G 爆表!",
+      wsBM2: "若全塞进新月 ② → 吞掉新月额度",
+      wsBOver2: "8 / 10 GB (白扣 3G!)",
+      wsBWrong2: "+3G 旧账!",
+      stageHeading: "2. 为什么 12 月 31 日这个切分测试失败了？",
       play: "▶ 播放",
       pause: "⏸ 暂停",
       sliderLabel: "拖动「今天」：",
@@ -152,7 +192,7 @@
       keyZ1: "紫色 = 上个会员账单月 ①",
       keyZ2: "蓝色 = 新会员账单月 ②（按开通日几号结账，不是1号结账！）",
       key24h: "24h 流量包（跨过 ✂ 结账分界线才会切成 2 份）",
-      yearHeading: (y, n) => `${y} 全年爆炸日历（${n} 天被截断）`,
+      yearHeading: (y, n) => `3. ${y} 全年爆炸日历（${n} 天被截断）`,
       calBtn2027: "2027 平年 (7天)",
       calBtn2028: "2028 闰年 (6天)",
       legPass: "2 份 ✓",
@@ -595,6 +635,29 @@
     document.getElementById("pr-link").textContent = t.prBtn;
     document.getElementById("lang-zh").setAttribute("aria-pressed", String(state.lang === "zh"));
     document.getElementById("lang-en").setAttribute("aria-pressed", String(state.lang === "en"));
+
+    document.getElementById("ws-heading").textContent = t.wsHeading;
+    document.getElementById("ws-sample-label").textContent = t.wsSample;
+    document.getElementById("ws-seg1").textContent = t.wsSeg1;
+    document.getElementById("ws-cut").textContent = t.wsCut;
+    document.getElementById("ws-seg2").textContent = t.wsSeg2;
+    document.getElementById("ws-good-title").textContent = t.wsGoodTitle;
+    document.getElementById("ws-good-pill").textContent = t.wsGoodPill;
+    document.getElementById("ws-g-m1").textContent = t.wsGM1;
+    document.getElementById("ws-g-m2").textContent = t.wsGM2;
+    document.getElementById("ws-g-prior1").textContent = t.wsPrior;
+    document.getElementById("ws-b-prior1").textContent = t.wsPrior;
+    document.getElementById("ws-limit-1").textContent = t.wsLimit;
+    document.getElementById("ws-limit-2").textContent = t.wsLimit;
+    document.getElementById("ws-bad-title").textContent = t.wsBadTitle;
+    document.getElementById("ws-bad-pill").textContent = t.wsBadPill;
+    document.getElementById("ws-b-m1").textContent = t.wsBM1;
+    document.getElementById("ws-b-over1").textContent = t.wsBOver1;
+    document.getElementById("ws-b-wrong1").textContent = t.wsBWrong1;
+    document.getElementById("ws-b-m2").textContent = t.wsBM2;
+    document.getElementById("ws-b-over2").textContent = t.wsBOver2;
+    document.getElementById("ws-b-wrong2").textContent = t.wsBWrong2;
+    document.getElementById("stage-heading").textContent = t.stageHeading;
 
     playBtn.textContent = state.timerId !== null ? t.pause : t.play;
     document.getElementById("slider-label").textContent = t.sliderLabel;
