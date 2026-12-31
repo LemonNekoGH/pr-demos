@@ -1,614 +1,543 @@
 (function () {
   "use strict";
 
-  const BASE_START_UTC = Date.UTC(2026, 9, 28, 8, 7, 30, 0); // 2026-10-28T08:07:30Z
-  const DAY_MS = 86_400_000;
-
-  /**
-   * Exact port of Rust `month_boundary(anchor: DateTime<Utc>, months: i32) -> DateTime<Utc>`
-   * from `crates/control-store/src/billing/period.rs`.
-   */
-  function monthBoundary(anchorMs, monthsOffset) {
-    const a = new Date(anchorMs);
-    const total = a.getUTCFullYear() * 12 + a.getUTCMonth() + monthsOffset;
-    const year = Math.floor(total / 12);
-    const month1 = (((total % 12) + 12) % 12) + 1;
-    const lastDay = new Date(Date.UTC(year, month1, 0)).getUTCDate();
-    const day = Math.min(a.getUTCDate(), lastDay);
-    return Date.UTC(
-      year,
-      month1 - 1,
-      day,
-      a.getUTCHours(),
-      a.getUTCMinutes(),
-      a.getUTCSeconds(),
-      a.getUTCMilliseconds()
-    );
+  function daysInMonth(year, month1) {
+    return new Date(Date.UTC(year, month1, 0)).getUTCDate();
   }
 
-  /**
-   * `chrono::DateTime::checked_sub_months(Months::new(1))`
-   */
-  function checkedSubOneMonth(ms) {
-    return monthBoundary(ms, -1);
+  function prevYearMonth(year, month1) {
+    return month1 === 1
+      ? { year: year - 1, month1: 12 }
+      : { year, month1: month1 - 1 };
   }
 
-  /**
-   * Current `period_at` (after Nov 30, 2026 PR #725 unlocked future anchors).
-   */
-  function periodAtSigned(anchorMs, nowMs) {
-    const a = new Date(anchorMs);
-    const n = new Date(nowMs);
-    let offset =
-      (n.getUTCFullYear() - a.getUTCFullYear()) * 12 +
-      (n.getUTCMonth() - a.getUTCMonth());
-    if (monthBoundary(anchorMs, offset) > nowMs) {
-      offset -= 1;
-    }
-    return [monthBoundary(anchorMs, offset), monthBoundary(anchorMs, offset + 1)];
+  function nextYearMonth(year, month1) {
+    return month1 === 12
+      ? { year: year + 1, month1: 1 }
+      : { year, month1: month1 + 1 };
   }
 
-  /**
-   * Historical Oct 28, 2026 `period_at` (PR #101 `39310a5d`), which clamped `offset = months.max(0)`
-   * and checked `&& offset > 0`, making future anchors (`anchor > now`) fail!
-   */
-  function periodAtOct28(anchorMs, nowMs) {
-    const a = new Date(anchorMs);
-    const n = new Date(nowMs);
-    const months =
-      (n.getUTCFullYear() - a.getUTCFullYear()) * 12 +
-      (n.getUTCMonth() - a.getUTCMonth());
-    let offset = Math.max(0, months);
-    if (monthBoundary(anchorMs, offset) > nowMs && offset > 0) {
-      offset -= 1;
-    }
-    return [monthBoundary(anchorMs, offset), monthBoundary(anchorMs, offset + 1)];
+  function pad2(n) {
+    return String(n).padStart(2, "0");
   }
 
-  /**
-   * Simulates `prepare_cloudflare_turn_usage(now, expires_at = now + 24h)` +
-   * `cloudflare_turn_usage_queries(query_now = now + 20s)`.
-   */
-  function simulateTurnTest(nowMs, anchorMs, periodFn) {
-    const expiresAt = nowMs + DAY_MS;
-    const queryNow = nowMs + 20_000;
-    const insertedRows = [];
-
-    let start = periodFn(anchorMs, nowMs)[0];
-    let guard = 0;
-    while (start < expiresAt && guard < 6) {
-      const end = periodFn(anchorMs, start)[1];
-      insertedRows.push({
-        periodStart: start,
-        periodEnd: end,
-        windowExpiresAt: Math.min(expiresAt, end)
-      });
-      if (end <= start) break;
-      start = end;
-      guard += 1;
-    }
-
-    // `cloudflare_turn_usage_queries(now + 20_000)` also ensures the period containing `queryNow` exists
-    const [qStart, qEnd] = periodFn(anchorMs, queryNow);
-    if (
-      expiresAt > qStart &&
-      !insertedRows.some((r) => r.periodStart === qStart && r.periodEnd === qEnd)
-    ) {
-      insertedRows.push({
-        periodStart: qStart,
-        periodEnd: qEnd,
-        windowExpiresAt: Math.min(expiresAt, qEnd)
-      });
-    }
-
-    insertedRows.sort((a, b) => a.periodStart - b.periodStart);
-
-    // Filter `WHERE period_start < query_now` (`usage.rs:265`)
-    const queries = insertedRows.filter((r) => r.periodStart < queryNow);
-    const contiguous =
-      queries.length === 2 && queries[0].periodEnd === queries[1].periodStart;
-
-    return {
-      nowMs,
-      boundaryTargetMs: nowMs + 10_000,
-      queryNowMs: queryNow,
-      expiresAtMs: expiresAt,
-      anchorMs,
-      insertedRows,
-      queries,
-      passed: queries.length === 2 && contiguous
-    };
+  function makeIso(y, m1, d) {
+    return `${y}-${pad2(m1)}-${pad2(d)}`;
   }
 
-  function fmtIso(ms) {
-    return new Date(ms).toISOString().replace(".000Z", "Z");
-  }
-
-  function fmtDateOnly(ms) {
-    return new Date(ms).toISOString().slice(0, 10);
-  }
-
-  const I18N = {
-    en: {
-      docTitle: "PR #1153 Month-End Billing Anchor Demo | PR Demos",
-      skip: "Skip to main content",
-      title: "Why Subtracting 1 Month Broke CI 58 Days Later on Dec 31",
-      subtitle:
-        "Interactive simulation of Cloudflare TURN 24-hour usage splitting across monthly billing boundaries, the 4-commit git history behind checked_sub_months(1), and why anchor = now + 10_000 works on all 366 calendar days.",
-      viewPr: "View PR #1153",
-      sliderLabel: "Simulate Wall-Clock Test Date (UTC)",
-      sliderHint:
-        "Drag across 500 calendar days (Oct 28, 2026 – Mar 10, 2028, including Leap Year Feb 29, 2028) or pick a historical milestone below.",
-      beforeTitle: "Before PR #1153 (checked_sub_months(1))",
-      afterTitle: "After PR #1153 (anchor = now + 10_000)",
-      afterTitleOct28: "Historical What-If: anchor = now + 10_000 on Pre-#725 period_at",
-      passBadge: "PASS (queries.len() == 2)",
-      failBadge: "PANIC (queries.len() == 1 != 2)",
-      kvAnchor: "Computed period_anchor",
-      kvFirstPeriod: "Period covering now",
-      kvRollover: "Active rollover inside [now, now+24h)",
-      kvQueries: "Queries returned at now + 20s",
-      noRolloverInWindow: "NONE — shifted backward before now!",
-      droppedFirst10s: "NONE — period starts at now + 10s (first 10s dropped!)",
-      rolloverAtPlus10s: "now + 10s (splits 24h credential into 2 periods)",
-      explainBeforePass: (dateStr, prevStr) =>
-        `On ${dateStr}, subtracting 1 month yields ${prevStr} without losing the day-of-month. Adding 1 month back lands right at now + 10s, splitting [now, now + 24h) into 2 adjacent billing periods.`,
-      explainBeforeFail: (dateStr, prevStr, shiftedStr) =>
-        `CLAMPED! On ${dateStr}, subtracting 1 month clamps the anchor to ${prevStr} (shorter previous month). period_at then puts this month's rollover at ${shiftedStr} — BEFORE now! Both now and now + 20s fall inside a single [prev, next) period, panicking assert_eq!(queries.len(), 2).`,
-      explainAfterPass: (dateStr) =>
-        `On ${dateStr}, setting anchor = now + 10s directly preserves the exact target day-of-month. Signed period_at (unlocked by PR #725) computes offset = -1 for [prev_month, now + 10s) and offset = 0 for [now + 10s, next_month), returning 2 contiguous queries on every day of the year.`,
-      explainAfterOct28Fail: () =>
-        `WHY PR #305 COULD NOT DO THIS ON NOV 3: In the original Oct 28 period_at (PR #101), offset = months.max(0) prevented offset from going negative (-1). Passing anchor = now + 10s started the first period in the future at now + 10s, completely missing [now, now + 10s) and returning only 1 query!`,
-      historyHeading:
-        "4-Chapter Git Detective Story: Why Was It Written That Way & Why Did It Hide Until Today?",
-      historyDesc:
-        "Select each commit in chronological order to see why the original author could not write anchor = now + 10_000 on Nov 3, and how Nov 30 quietly unlocked the fix.",
-      whatifPrompt:
-        "Curious what would have happened on Nov 3, 2026 if PR #305 had tried anchor = now + 10_000 against the old Oct 28 period_at (before PR #725)?",
-      whatifBtnOff: "Simulate Pre-#725 period_at (Oct 28)",
-      whatifBtnOn: "Restore Current period_at (Post-#725)",
-      heatmapHeading: "Full-Year Failure Calendar (2027 Non-Leap Year: 7 Failure Days)",
-      heatmapDesc:
-        "Click any day in 2027 to jump the simulator above to that date. Every month-end day whose date number exceeds the previous month's length fails under checked_sub_months(1).",
-      legendPass: "358 Passing Days",
-      legendFail: "7 Failing Days (Clamped!)",
-      tableCaption: "All 7 Non-Leap Calendar Dates Where checked_sub_months(1) Breaks Period Splitting",
-      thDate: "UTC Test Date",
-      thPrev: "boundary - 1 Month (Clamped Anchor)",
-      thShifted: "Shifted Billing Rollover",
-      thOld: "Before (#305)",
-      thNew: "After (#1153)",
-      rootHeading: "Immediate Unblock vs. Long-Term Architectural Fix",
-      rootBody:
-        "PR #1153 is a 1-line surgical fix that makes the month-crossing assertion hold on all 366 calendar days without touching production billing logic. The deeper architectural lesson is that ControlStore::prepare_cloudflare_turn_usage currently reads real wall-clock now_ms() directly: injecting a controllable clock into ControlStore in a dedicated follow-up PR will let billing and TURN tests pin deterministic timestamps (including Dec 31, Mar 31, and Feb 29) on every CI run regardless of the real calendar date.",
-      footerLeft:
-        "Exact JavaScript port of crates/control-store/src/billing/period.rs & cloudflare_turn/usage.rs.",
-      svgTitleBefore: "Timeline of 24-hour TURN credential against computed billing boundary (Before PR #1153)",
-      svgTitleAfter: "Timeline of 24-hour TURN credential against computed billing boundary (After PR #1153)",
-      presets: [
-        { label: "Oct 28, 2026 (#101 period_at)", iso: "2026-10-28", fail: false },
-        { label: "Oct 31, 2026 (Before test existed)", iso: "2026-10-31", fail: true },
-        { label: "Nov 3, 2026 (#305 test written)", iso: "2026-11-03", fail: false },
-        { label: "Nov 30, 2026 (#725 future anchors)", iso: "2026-11-30", fail: false },
-        { label: "Dec 30, 2026 (Yesterday)", iso: "2026-12-30", fail: false },
-        { label: "Dec 31, 2026 (Today: CI FAILS!)", iso: "2026-12-31", fail: true },
-        { label: "Mar 29, 2027 (3-day fail streak)", iso: "2027-03-29", fail: true },
-        { label: "Feb 29, 2028 (Leap day)", iso: "2028-02-29", fail: false },
-        { label: "Mar 30, 2028 (Leap-year March)", iso: "2028-03-30", fail: true }
-      ],
-      chapters: [
-        {
-          date: "2026-10-28 · PR #101",
-          short: "1. Future Anchors Forbidden",
-          jumpIso: "2026-10-28",
-          heading: "Chapter 1 (Oct 28, 2026 — PR #101): period_at Clamped offset >= 0",
-          body: "When Stripe Team subscriptions introduced billing::period::period_at on Oct 28, every subscription anchor was assumed to be in the past (anchor <= now). Because of months.max(0) and && offset > 0, passing a future anchor (anchor = now + 10s) failed to step back to the current month!",
-          code: `// crates/control-store/src/billing/period.rs (39310a5d, Oct 28, 2026)
-let months = (now.year() - anchor.year()) * 12 + now.month() as i32 - anchor.month() as i32;
-let mut offset = months.max(0); // <-- could never be -1!
-if month_boundary(anchor, offset) > now && offset > 0 {
-    offset -= 1;
-}`
-        },
-        {
-          date: "2026-11-03 · PR #305",
-          short: "2. Why checked_sub_months(1) Was Forced",
-          jumpIso: "2026-11-03",
-          heading: "Chapter 2 (Nov 3, 2026 — PR #305): Wall-Clock now_ms() + Past-Anchor Workaround",
-          body: "Six days later, PR #305 added Cloudflare TURN 24h credential metering. Because prepare_cloudflare_turn_usage called real wall-clock now_ms() AND period_at rejected future anchors, the test had to put period_anchor 1 month in the past via checked_sub_months(1) so its +1 month rollover would land at now + 10s. Written on Nov 3 (3 days after Oct 31!), Nov 3–30 all mapped cleanly to Oct 3–30.",
-          code: `// crates/control-store/tests/cloudflare_turn.rs (b2e588ba, Nov 3, 2026)
-let now = now_ms(); // real wall clock!
-let boundary = chrono::DateTime::from_timestamp_millis(now + 10_000).unwrap();
-let anchor = boundary.checked_sub_months(chrono::Months::new(1)).unwrap();`
-        },
-        {
-          date: "2026-11-30 · PR #725",
-          short: "3. Free Trials Unlock Future Anchors",
-          jumpIso: "2026-11-30",
-          heading: "Chapter 3 (Nov 30, 2026 — PR #725): Free Trials Quietly Remove months.max(0)",
-          body: "27 days later, PR #725 added subscription free trials where period_anchor = trial_end sits in the future! To make trials work, PR #725 deleted .max(0) and && offset > 0 from period_at. Because Nov 30 and Dec 1–30 all had day <= 30, the now-obsolete checked_sub_months(1) workaround in cloudflare_turn.rs kept passing silently.",
-          code: `// crates/control-store/src/billing/period.rs (92f8645b, Nov 30, 2026)
-let mut offset = (now.year() - anchor.year()) * 12 + now.month() as i32 - anchor.month() as i32;
-if month_boundary(anchor, offset) > now {
-    offset -= 1; // <-- offset = -1 now works for future anchors!
-}`
-        },
-        {
-          date: "2026-12-31 · PR #1153",
-          short: "4. Dec 31 Clamping & 1-Line Fix",
-          jumpIso: "2026-12-31",
-          heading: "Chapter 4 (Dec 31, 2026 — PR #1153): 58-Day Time Bomb Detonates on Dec 31",
-          body: "Dec 31 was the very first day since Nov 3 where today's day (31) exceeded the previous month's length (Nov = 30 days). Dec 31 - 1 month clamped to Nov 30, shifting the billing rollover backward 24h to Dec 30 (yesterday). Setting anchor = now + 10_000 directly eliminates month subtraction across all 366 days, while an injectable ControlStore clock is the permanent cure.",
-          code: `// crates/control-store/tests/cloudflare_turn.rs (PR #1153, Dec 31, 2026)
-let now = now_ms();
-let anchor = now + 10_000; // 0 clamping across all 365 / 366 days`
-        }
-      ]
+  const SCENES = [
+    {
+      id: "dec-2026",
+      year: 2026,
+      month1: 12,
+      startDay: 26,
+      defaultCol: 5,
+      calYear: 2027,
+      en: "Dec 2026 (Today: stuck 1 day)",
+      zh: "2026年12月底（今天：卡在30号）"
     },
-    zh: {
-      docTitle: "PR #1153 月末账单锚点截断交互演示 | PR Demos",
-      skip: "跳转到主要内容",
-      title: "为什么「减去 1 个月」潜伏了 58 天，直到 12 月 31 日才把 CI 炸红？",
-      subtitle:
-        "交互式还原 Cloudflare TURN 24 小时流量凭证跨月切分逻辑、checked_sub_months(1) 背后的 4 次 Git 历史演进，以及为什么 anchor = now + 10_000 能在全年 366 天稳定通过。",
-      viewPr: "查看 PR #1153",
-      sliderLabel: "拖动模拟测试运行当天的真实系统日期 (UTC)",
-      sliderHint:
-        "可拖动横跨 500 天（2026-10-28 至 2028-03-10，含 2028 闰年 2 月 29 日），或直接点击下方关键历史节点按钮。",
-      beforeTitle: "修复前 PR #305（checked_sub_months(1)）",
-      afterTitle: "修复后 PR #1153（anchor = now + 10_000）",
-      afterTitleOct28: "历史假设实验：在 11 月 30 日 PR #725 之前直接写 anchor = now + 10_000",
-      passBadge: "通过 (queries.len() == 2)",
-      failBadge: "崩溃 (queries.len() == 1 != 2)",
-      kvAnchor: "计算出的账单锚点 period_anchor",
-      kvFirstPeriod: "覆盖当前时刻 now 的账单月",
-      kvRollover: "[now, now+24h) 内的跨月切分点",
-      kvQueries: "now + 20s 时查出的账单周期数",
-      noRolloverInWindow: "无 —— 交界线被截断倒退到了昨天（now 之前）！",
-      droppedFirst10s: "无 —— 周期从未来 now + 10s 才开始，前 10 秒被丢弃！",
-      rolloverAtPlus10s: "now + 10s（精准把 24 小时凭证切成前后 2 个账单月）",
-      explainBeforePass: (dateStr, prevStr) =>
-        `在 ${dateStr}，减去 1 个自然月得到 ${prevStr}，日期数字没有被截断。往后推 1 个月刚好落回 now + 10s，成功把 24 小时凭证切分为前后 2 个相邻账单月。`,
-      explainBeforeFail: (dateStr, prevStr, shiftedStr) =>
-        `发生月末截断！在 ${dateStr}，由于上个月天数更少，减去 1 个月被强制截断为 ${prevStr}。period_at 随后把本月的账单交界日算成了 ${shiftedStr}（已经在 now 之前）！now 和 now + 20s 全落进同一个周期，导致 assert_eq!(queries.len(), 2) 崩溃。`,
-      explainAfterPass: (dateStr) =>
-        `在 ${dateStr}，直接把锚点设为未来的 now + 10s，锚点本身完整保留了当天的日号（如 31 日）。借助 PR #725 支持负偏移的 period_at，offset = -1 覆盖 [上月交界, now + 10s)，offset = 0 覆盖 [now + 10s, 下月交界)，全年每天都能稳定切出 2 个周期。`,
-      explainAfterOct28Fail: () =>
-        `揭秘为什么 11 月 3 日作者不能这样写：在 10 月 28 日初版 period_at（PR #101）中，offset = months.max(0) 锁死了偏移量不能为负数 (-1)。如果当时传 anchor = now + 10s，算出的周期会从未来的 now + 10s 才开始，前 10 秒 [now, now + 10s) 直接丢失，同样只会返回 1 条查询！`,
-      historyHeading: "4 幕代码考古：当初为什么非要「减 1 个月」？为什么潜伏 58 天才爆？",
-      historyDesc:
-        "按时间顺序点击下面 4 次真实提交，查看为什么 11 月 3 日不能直接写 now + 10_000，以及 11 月 30 日的免费试用功能是如何悄悄解锁今天这行修复的。",
-      whatifPrompt:
-        "想亲眼看看如果 11 月 3 日（PR #725 之前）作者直接写 anchor = now + 10_000 会发生什么吗？",
-      whatifBtnOff: "模拟 10 月 28 日旧版 period_at",
-      whatifBtnOn: "恢复当前最新版 period_at (#725 后)",
-      heatmapHeading: "全年 365 天爆炸日历（以 2027 平年为例：全年共 7 天会炸）",
-      heatmapDesc:
-        "点击任意一天即可在上方模拟器中查看当天的时间轴。凡是「当天日号 > 上个月总天数」的月末日期，旧代码都会发生截断失败。",
-      legendPass: "358 天测试通过",
-      legendFail: "7 天测试崩溃（月末截断）",
-      tableCaption: "平年中所有会导致 checked_sub_months(1) 跨月切分崩溃的 7 个日期",
-      thDate: "测试运行日期 (UTC)",
-      thPrev: "boundary - 1 个月（被截断后的锚点）",
-      thShifted: "错位后的本月账单交界线",
-      thOld: "修复前 (#305)",
-      thNew: "修复后 (#1153)",
-      rootHeading: "眼前止血 vs. 真正的治本方案",
-      rootBody:
-        "PR #1153 只改 1 行测试锚点，在不触碰线上计费代码的前提下让全年 366 天都不再炸 CI。但更深层的架构根因是 ControlStore::prepare_cloudflare_turn_usage 内部直接写死了读取真实系统时间 now_ms() —— 后续单独提一个 PR 给 ControlStore 注入可控时钟（Clock），测试就能固定传入 12 月 31 日、3 月 31 日、闰年 2 月 29 日等任意边界时刻，彻底告别「看老天爷日历跑测试」。",
-      footerLeft:
-        "1:1 精确移植自 crates/control-store/src/billing/period.rs 与 cloudflare_turn/usage.rs。",
-      svgTitleBefore: "修复前 24 小时 TURN 凭证与账单月交界线时间轴示意",
-      svgTitleAfter: "修复后 24 小时 TURN 凭证与账单月交界线时间轴示意",
-      presets: [
-        { label: "2026-10-28 (#101 初版 period_at)", iso: "2026-10-28", fail: false },
-        { label: "2026-10-31 (测试尚未诞生)", iso: "2026-10-31", fail: true },
-        { label: "2026-11-03 (#305 写下该测试)", iso: "2026-11-03", fail: false },
-        { label: "2026-11-30 (#725 支持未来锚点)", iso: "2026-11-30", fail: false },
-        { label: "2026-12-30 (昨天：正常通过)", iso: "2026-12-30", fail: false },
-        { label: "2026-12-31 (今天：首次炸红!)", iso: "2026-12-31", fail: true },
-        { label: "2027-03-29 (3 月连续炸 3 天)", iso: "2027-03-29", fail: true },
-        { label: "2028-02-29 (闰年 2 月 29 日)", iso: "2028-02-29", fail: false },
-        { label: "2028-03-30 (闰年 3 月仅炸 2 天)", iso: "2028-03-30", fail: true }
-      ],
-      chapters: [
-        {
-          date: "2026-10-28 · PR #101",
-          short: "1. 初版不支持未来锚点",
-          jumpIso: "2026-10-28",
-          heading: "第一幕（2026-10-28 · PR #101）：初版 period_at 锁死了 offset >= 0",
-          body: "10 月 28 日引入 Stripe 团队订阅计费周期函数 period_at 时，默认所有订阅锚点都在过去（anchor <= now）。代码里写了 months.max(0) 和 && offset > 0，如果传入未来的锚点（比如 now + 10 秒），offset 无法退到 -1，算出的周期根本不包含当前时刻 now！",
-          code: `// crates/control-store/src/billing/period.rs (39310a5d, 2026-10-28)
-let months = (now.year() - anchor.year()) * 12 + now.month() as i32 - anchor.month() as i32;
-let mut offset = months.max(0); // <-- 被锁死不能变成 -1！
-if month_boundary(anchor, offset) > now && offset > 0 {
-    offset -= 1;
-}`
-        },
-        {
-          date: "2026-11-03 · PR #305",
-          short: "2. 被迫写下「减 1 个月」",
-          jumpIso: "2026-11-03",
-          heading: "第二幕（2026-11-03 · PR #305）：真实时间 now_ms() + 被迫把锚点往回推 1 个月",
-          body: "6 天后的 11 月 3 日（刚好错过了 10 月 31 日！），PR #305 加入 Cloudflare TURN 24 小时凭证跨月流量统计测试。因为业务函数内部直接调了真实时间 now_ms()，且当时的 period_at 不支持未来锚点，作者只能把未来 10 秒的交界线用 checked_sub_months(1) 往过去推 1 个月。整个 11 月只有 30 天（11 月 3~30 日减 1 个月 = 10 月 3~30 日），完全不会截断。",
-          code: `// crates/control-store/tests/cloudflare_turn.rs (b2e588ba, 2026-11-03)
-let now = now_ms(); // 直接读取真实系统时钟！
-let boundary = chrono::DateTime::from_timestamp_millis(now + 10_000).unwrap();
-let anchor = boundary.checked_sub_months(chrono::Months::new(1)).unwrap();`
-        },
-        {
-          date: "2026-11-30 · PR #725",
-          short: "3. 免费试用解锁未来锚点",
-          jumpIso: "2026-11-30",
-          heading: "第三幕（2026-11-30 · PR #725）：免费试用功能悄悄删掉了 months.max(0)",
-          body: "27 天后的 11 月 30 日，PR #725 新增免费试用期功能——试用期内团队的正式计费锚点 trial_end 天然在未来（anchor > now）！于是 PR #725 删掉了 period_at 里的 .max(0) 和 && offset > 0。但因为 11 月 30 日和 12 月 1~30 日的日号都 <= 30，测试里遗留的 checked_sub_months(1) 继续静默通过。",
-          code: `// crates/control-store/src/billing/period.rs (92f8645b, 2026-11-30)
-let mut offset = (now.year() - anchor.year()) * 12 + now.month() as i32 - anchor.month() as i32;
-if month_boundary(anchor, offset) > now {
-    offset -= 1; // <-- 从这一天起，未来锚点 offset = -1 正式可用！
-}`
-        },
-        {
-          date: "2026-12-31 · PR #1153",
-          short: "4. 12 月 31 日引爆与修复",
-          jumpIso: "2026-12-31",
-          heading: "第四幕（2026-12-31 · PR #1153）：潜伏 58 天首次撞上大月减出小月",
-          body: "今天（12 月 31 日）是自 11 月 3 日写下测试以来，历史上第一个「当天日号 (31) > 上个月总天数 (11 月仅 30 天)」的日子！12 月 31 日减 1 个月被截断成 11 月 30 日，导致账单交界日倒退 24 小时变成昨天的 12 月 30 日。直接改为 anchor = now + 10_000 后全年 366 天零截断；下一步再为 ControlStore 注入可控时钟即可彻底治本。",
-          code: `// crates/control-store/tests/cloudflare_turn.rs (PR #1153, 2026-12-31)
-let now = now_ms();
-let anchor = now + 10_000; // 不再做月份减法，全年 365/366 天零截断`
-        }
-      ]
+    {
+      id: "mar-2027",
+      year: 2027,
+      month1: 3,
+      startDay: 26,
+      defaultCol: 5,
+      calYear: 2027,
+      en: "Mar 2027 (Stuck 3 days in a row!)",
+      zh: "2027年3月底（连卡 3 天！）"
+    },
+    {
+      id: "mar-2028",
+      year: 2028,
+      month1: 3,
+      startDay: 26,
+      defaultCol: 4,
+      calYear: 2028,
+      en: "Mar 2028 (Leap year: 29th passes)",
+      zh: "2028闰年3月底（2月有29号）"
+    },
+    {
+      id: "nov-2026",
+      year: 2026,
+      month1: 11,
+      startDay: 1,
+      defaultCol: 2,
+      calYear: 2027,
+      en: "Nov 3, 2026 (When test was written)",
+      zh: "2026年11月初（刚写下测试时）"
     }
-  };
+  ];
 
-  const MONTH_NAMES = [
+  const EN_MONTHS = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
   ];
 
-  let state = {
-    lang: "en",
-    dayOffset: 64, // 2026-12-31 (64 days after 2026-10-28)
-    chapterIndex: 3,
-    simulatePre725: false
+  const I18N = {
+    en: {
+      docTitle: "PR #1153 Visual Billing Line Demo | PR Demos",
+      skip: "Skip to main content",
+      title: "Why Subtracting 1 Month Froze the Billing Line on Dec 31",
+      subtitle:
+        "Drag \"Today\" left and right: watch the 24-hour pass move forward while the old billing cutoff line hits last month's missing day and gets stuck behind.",
+      prBtn: "PR #1153",
+      play: "▶ Auto-Play",
+      pause: "⏸ Pause",
+      sliderLabel: "Drag \"Today\" across the calendar:",
+      hdrRow: "Today's Date",
+      todayTag: "Today",
+      row1Title: "1. Look up 1 month ago",
+      row1Sub: "Old test subtracted 1 month first",
+      noDay: (mName, d) => `No ${mName} ${d}!`,
+      clampedHere: "Clamped!",
+      row2Title: "Before (#305)",
+      row2Sub: "Cutoff lands on that looked-up day number",
+      row3Title: "After (#1153)",
+      row3Sub: "Pin cutoff directly at Today + 10s (no detour)",
+      pillPass: "Split in 2 ✓",
+      pillFail: "Only 1 piece ✗",
+      pieceA: "M1",
+      pieceBSplit: "M2 (24h)",
+      pieceBUnsplit: "24h Uncut (1 bill)",
+      scissorOk: "✂ Cutoff",
+      scissorStuck: (d) => `✂ Stuck on ${d}!`,
+      gapLabel: (days) =>
+        days === 1 ? "◀ 1d behind" : `◀ Stuck ${days} days behind!`,
+      summaryPass: (curLabel, prevLabel) =>
+        `✅ On ${curLabel}: "${prevLabel}" exists last month, so the old cutoff lands right inside today's 24-hour pass and cuts it into 2 monthly bills — same as #1153.`,
+      summaryFail: (curLabel, prevMonthName, day, clampedPrevLabel, stuckCurLabel, lagDays) =>
+        `❌ On ${curLabel}: ${prevMonthName} has NO day ${day}! Subtracting 1 month hits the wall and falls back to ${clampedPrevLabel}, trapping this month's cutoff back on ${stuckCurLabel} (${lagDays} ${lagDays === 1 ? "day" : "days"} behind). Today's 24-hour pass isn't cut in two!`,
+      why1Title: "1. What is the test checking?",
+      why1Body:
+        "When a 24-hour relay pass crosses a monthly billing boundary, usage must be split into 2 separate monthly bills (before and after the line).",
+      why2Title: "2. Why did it jump back 1 month?",
+      why2Body:
+        "On Nov 3 (#305), the billing function rejected future dates, forcing a \"-1 month\" detour. On Nov 30 (#725), free trials unlocked future dates.",
+      why3Title: "3. Why did it fail on Dec 31?",
+      why3Body:
+        "Nov 3 – Dec 30 never hit a shorter previous month. Dec 31 was the first day where last month (Nov, 30 days) lacked day 31, trapping the cutoff on Dec 30.",
+      yearHeading: (y, n) =>
+        `Full-Year ${y} Failure Calendar (${n} Red Exploding Days & Dashed -1 Month Landing Lines)`,
+      yearSub:
+        "Dashed curves connect every red failing date to the exact day it gets truncated to after subtracting 1 month. Click any day square to simulate it above.",
+      calBtn2027: "2027 Non-Leap (7 fail days)",
+      calBtn2028: "2028 Leap Year (6 fail days)",
+      legPass: "Passes (no truncation)",
+      legFail: "Explodes (day > prev month)",
+      legTarget: "Truncated landing date (-1 mo)",
+      legArrow: "Dashed line: -1 month truncation jump",
+      monthFailTag: (n) => (n > 0 ? `${n} fail` : ""),
+      drawerSummary: "Show Rust code diff & affected calendar dates table (optional)",
+      codeBeforeH: "Before (PR #305 · Nov 3, 2026)",
+      codeAfterH: "After (PR #1153 · Dec 31, 2026)",
+      tableCaption: "All Calendar Dates in Selected Year Where Subtracting 1 Month Traps the Cutoff Line",
+      thDate: "Test Date",
+      thPrev: "Clamped Last-Month Day",
+      thShifted: "Trapped Cutoff Day",
+      thOld: "Before (#305)",
+      thNew: "After (#1153)",
+      footerLeft: "Interactive visual explanation for yet-another-ai/deskfleet#1153.",
+      fmtMonthDay: (m1, d) => `${EN_MONTHS[m1 - 1]} ${d}`,
+      fmtFullDate: (y, m1, d) => `${EN_MONTHS[m1 - 1]} ${d}, ${y}`,
+      fmtMonthYear: (y, m1) => `${EN_MONTHS[m1 - 1]} ${y}`,
+      fmtMonthOnly: (m1) => EN_MONTHS[m1 - 1]
+    },
+    zh: {
+      docTitle: "PR #1153 图形化交互演示 | PR Demos",
+      skip: "跳转到主要内容",
+      title: "12月31日测试崩溃：为什么「减 1 个月」会让结账线卡死？",
+      subtitle:
+        "左右拖动下方滑块移动「今天」：看蓝色 24 小时流量包往右走时，旧写法的结账剪刀线是怎么撞上「上个月没有 31 号」被卡在原地落后的。",
+      prBtn: "查看 PR #1153",
+      play: "▶ 自动播放",
+      pause: "⏸ 暂停",
+      sliderLabel: "拖动滑块改变「今天是几号」：",
+      hdrRow: "本月日历",
+      todayTag: "今天",
+      row1Title: "① 先退回上个月同号",
+      row1Sub: "旧测试为了算锚点先减 1 个月",
+      noDay: (mName, d) => `${mName}无${d}号`,
+      clampedHere: "被迫退回这格!",
+      row2Title: "修复前 (#305)",
+      row2Sub: "按上月落点推回本月结账线",
+      row3Title: "修复后 (#1153)",
+      row3Sub: "不绕道上月，直接钉在今天+10秒",
+      pillPass: "切成 2 份 ✅",
+      pillFail: "没切开(仅1份) ❌",
+      pieceA: "上月",
+      pieceBSplit: "本月 (24h)",
+      pieceBUnsplit: "24h 未切开",
+      scissorOk: "✂ 结账线",
+      scissorStuck: (d) => `✂ 卡在${d}号!`,
+      gapLabel: (days) =>
+        days === 1 ? "◀ 落后 1 天" : `◀ 结账线落后 ${days} 天，切不到！`,
+      summaryPass: (curLabel, prevLabel) =>
+        `✅ 今天是 ${curLabel}：上个月真的有「${prevLabel}」，没撞墙！结账剪刀线顺利落进今天的 24 小时流量包里，把它切成前后 2 份月账单。`,
+      summaryFail: (curLabel, prevMonthName, day, clampedPrevLabel, stuckCurLabel, lagDays) =>
+        `❌ 今天是 ${curLabel}：因为${prevMonthName}根本没有 ${day} 号，减 1 个月撞墙退回了「${clampedPrevLabel}」，导致推回本月的结账线也卡死在「${stuckCurLabel}」（落后 ${lagDays} 天）！今天的 24 小时流量包完全没被切开，测试当场报错。`,
+      why1Title: "① 这个测试原本想测什么？",
+      why1Body:
+        "一张有效期 24 小时的流量凭证如果刚好跨过月度结账线，必须被切成「上月 + 本月」2 份账单分别统计。",
+      why2Title: "② 当初为什么非要绕道「减 1 个月」？",
+      why2Body:
+        "11 月 3 日写测试时，旧计费函数还不支持「未来时间」，只能先减 1 个月放到过去；直到 11 月 30 日上线免费试用期才解锁未来时间。",
+      why3Title: "③ 为什么潜伏 58 天到今天才爆？",
+      why3Body:
+        "11 月 3 日～12 月 30 日上个月都有对应日号；今天（12 月 31 日）第一次撞上「上个月（11 月）没有 31 号」，结账线被卡在 30 号。",
+      yearHeading: (y, n) =>
+        `全年爆炸日历（${y} 年共 ${n} 天爆炸 —— 红色虚线指向「减 1 个月」被截断落到的日期）`,
+      yearSub:
+        "每一条虚线箭头连接「当天爆炸日期 ⇢ 减去 1 个月后被截断落到的上月日期」；点击任意日期格即可在上方时间尺中联动演示。",
+      calBtn2027: "2027 平年（共 7 天爆炸）",
+      calBtn2028: "2028 闰年（2月有29号，6 天爆炸）",
+      legPass: "正常通过",
+      legFail: "爆炸日期（当天 > 上月天数）",
+      legTarget: "减 1 个月被截断落到的日期",
+      legArrow: "虚线箭头：减 1 个月截断落点",
+      monthFailTag: (n) => (n > 0 ? `炸 ${n} 天` : ""),
+      drawerSummary: "展开查看底层 Rust 代码对比与爆炸日期明细表（可选）",
+      codeBeforeH: "修复前（PR #305 · 2026-11-03）",
+      codeAfterH: "修复后（PR #1153 · 2026-12-31）",
+      tableCaption: "所选年份中所有会导致「减 1 个月」结账线卡死落后的日期",
+      thDate: "测试运行日期",
+      thPrev: "减 1 个月截断落点",
+      thShifted: "被卡住的结账线",
+      thOld: "修复前 (#305)",
+      thNew: "修复后 (#1153)",
+      footerLeft: "yet-another-ai/deskfleet#1153 图形化交互演示（零构建纯静态页）。",
+      fmtMonthDay: (m1, d) => `${m1}月${d}日`,
+      fmtFullDate: (y, m1, d) => `${y}年${m1}月${d}日`,
+      fmtMonthYear: (y, m1) => `${y}年 ${m1}月`,
+      fmtMonthOnly: (m1) => `${m1}月`
+    }
+  };
+
+  function detectInitialLang() {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("lang");
+    if (q === "zh" || q === "en") return q;
+    if (typeof navigator !== "undefined" && /^zh\b/i.test(navigator.language || "")) {
+      return "zh";
+    }
+    return "en";
+  }
+
+  const state = {
+    lang: detectInitialLang(),
+    sceneId: "dec-2026",
+    year: 2026,
+    month1: 12,
+    startDay: 26,
+    colIndex: 5,
+    calendarYear: 2027,
+    hoveredFailIso: null,
+    clampPairs: [],
+    timerId: null
   };
 
   const slider = document.getElementById("day-slider");
+  const playBtn = document.getElementById("play-btn");
+  const calendarStage = document.getElementById("calendar-stage");
+  const clampSvg = document.getElementById("clamp-arrows-svg");
 
-  function isoToOffset(isoDate) {
-    const [y, m, d] = isoDate.split("-").map(Number);
-    const target = Date.UTC(y, m - 1, d, 8, 7, 30, 0);
-    return Math.round((target - BASE_START_UTC) / DAY_MS);
+  function stopAutoPlay() {
+    if (state.timerId !== null) {
+      clearInterval(state.timerId);
+      state.timerId = null;
+    }
   }
 
-  function offsetToMs(offset) {
-    return BASE_START_UTC + offset * DAY_MS;
+  function toggleAutoPlay() {
+    if (state.timerId !== null) {
+      stopAutoPlay();
+      render();
+      return;
+    }
+    if (state.colIndex >= 5) {
+      state.colIndex = 0;
+      slider.value = "0";
+      updateSliderProgress();
+      render();
+    }
+    state.timerId = setInterval(() => {
+      if (state.colIndex < 5) {
+        state.colIndex += 1;
+        slider.value = String(state.colIndex);
+        updateSliderProgress();
+        render();
+      } else {
+        stopAutoPlay();
+        render();
+      }
+    }, 900);
+    render();
   }
 
-  function updateRangeFallbackProgress() {
+  function loadScene(year, month1, startDay, colIndex, sceneId, calYear) {
+    stopAutoPlay();
+    state.year = year;
+    state.month1 = month1;
+    state.startDay = startDay;
+    state.colIndex = colIndex;
+    state.sceneId = sceneId;
+    if (calYear) state.calendarYear = calYear;
+    slider.value = String(colIndex);
+    updateSliderProgress();
+    render();
+  }
+
+  function jumpToSpecificDate(year, month1, day) {
+    const maxD = daysInMonth(year, month1);
+    // Pick a 6-day window [startDay .. startDay+5] inside `month1` that contains `day`
+    const startDay = Math.max(1, Math.min(day - 3, maxD - 5));
+    const colIndex = day - startDay;
+    loadScene(year, month1, startDay, colIndex, `cal-${year}-${month1}-${day}`, year);
+  }
+
+  function updateSliderProgress() {
     if (typeof CSS !== "undefined" && !CSS.supports("accent-color", "auto")) {
-      const pct = ((Number(slider.value) - Number(slider.min)) / (Number(slider.max) - Number(slider.min))) * 100;
+      const pct = (Number(slider.value) / 5) * 100;
       slider.style.setProperty("--progress", `${pct}%`);
     }
   }
 
-  function renderTimelineSvg(sim, svgTitle, isPre725WhatIf) {
-    // Schematic timeline showing:
-    // - Shifted past rollover (when clamped < now) on the left
-    // - now (credential issued)
-    // - now + 10s (intended billing boundary)
-    // - now + 20s (usage query check)
-    // - now + 24h (credential expires)
-    const hasBoundaryAtPlus10s = sim.insertedRows.some(
-      (r) => r.periodStart === sim.boundaryTargetMs || r.periodEnd === sim.boundaryTargetMs
-    );
-    const firstRow = sim.insertedRows[0];
-    const shiftedBeforeNow = !hasBoundaryAtPlus10s && firstRow && firstRow.periodStart < sim.nowMs;
-    const droppedInitialWindow = isPre725WhatIf && firstRow && firstRow.periodStart > sim.nowMs;
-
-    const passStroke = "var(--pass-border)";
-    const failStroke = "var(--fail-border)";
-    const mutedStroke = "var(--muted)";
-    const textFill = "var(--text)";
-
-    const shiftedMarker = shiftedBeforeNow
-      ? `<line x1="32" y1="22" x2="32" y2="90" stroke="${failStroke}" stroke-width="3" stroke-dasharray="4 3" />
-         <text x="32" y="15" fill="${failStroke}" font-size="10.5" font-weight="700" text-anchor="start">Clamped rollover (${fmtDateOnly(firstRow.periodStart)})</text>`
-      : "";
-
-    const intendedMarker = hasBoundaryAtPlus10s
-      ? `<line x1="245" y1="22" x2="245" y2="90" stroke="${passStroke}" stroke-width="3" />
-         <text x="245" y="15" fill="${passStroke}" font-size="10.5" font-weight="700" text-anchor="middle">Rollover: now + 10s</text>`
-      : `<line x1="245" y1="36" x2="245" y2="88" stroke="${mutedStroke}" stroke-width="1.5" stroke-dasharray="2 3" />
-         <text x="251" y="32" fill="${mutedStroke}" font-size="10" text-anchor="start">Intended (+10s, missed)</text>`;
-
-    const bars = hasBoundaryAtPlus10s && !droppedInitialWindow
-      ? `<rect x="130" y="46" width="113" height="26" rx="5" fill="var(--pass-bg)" stroke="${passStroke}" stroke-width="1.5" />
-         <text x="186" y="63" fill="var(--pass-text)" font-size="10.5" font-weight="700" text-anchor="middle">Period 1 (10s)</text>
-         <rect x="247" y="46" width="203" height="26" rx="5" fill="var(--pass-bg)" stroke="${passStroke}" stroke-width="1.5" />
-         <text x="348" y="63" fill="var(--pass-text)" font-size="10.5" font-weight="700" text-anchor="middle">Period 2 (23h 59m 50s)</text>`
-      : droppedInitialWindow
-        ? `<rect x="130" y="46" width="113" height="26" rx="5" fill="var(--fail-bg)" stroke="${failStroke}" stroke-width="1.5" stroke-dasharray="3 2" />
-           <text x="186" y="63" fill="var(--fail-text)" font-size="10" font-weight="700" text-anchor="middle">Dropped 10s!</text>
-           <rect x="247" y="46" width="203" height="26" rx="5" fill="var(--fail-bg)" stroke="${failStroke}" stroke-width="1.5" />
-           <text x="348" y="63" fill="var(--fail-text)" font-size="10.5" font-weight="700" text-anchor="middle">Only 1 Future Period</text>`
-        : `<rect x="32" y="46" width="418" height="26" rx="5" fill="var(--fail-bg)" stroke="${failStroke}" stroke-width="1.5" />
-           <text x="241" y="63" fill="var(--fail-text)" font-size="10.5" font-weight="700" text-anchor="middle">Single Unsplit Period (queries.len() == 1)</text>`;
-
-    return `<svg class="timeline-svg" role="img" viewBox="0 0 480 116">
-      <title>${svgTitle}</title>
-      <line x1="20" y1="88" x2="462" y2="88" stroke="var(--border)" stroke-width="2" />
-      ${shiftedMarker}
-      ${intendedMarker}
-      ${bars}
-      <circle cx="130" cy="88" r="4" fill="${textFill}" />
-      <text x="130" y="106" fill="${textFill}" font-size="10" font-weight="600" text-anchor="middle">now (0s)</text>
-      <circle cx="315" cy="88" r="4" fill="${textFill}" />
-      <text x="315" y="106" fill="${textFill}" font-size="10" font-weight="600" text-anchor="middle">query (+20s)</text>
-      <circle cx="450" cy="88" r="4" fill="${textFill}" />
-      <text x="446" y="106" fill="${textFill}" font-size="10" font-weight="600" text-anchor="end">expiry (+24h)</text>
-    </svg>`;
-  }
-
-  function renderKv(dlEl, t, sim, isPre725WhatIf) {
-    const first = sim.insertedRows[0];
-    const hasSplit =
-      sim.queries.length === 2 &&
-      sim.queries[0].periodEnd === sim.boundaryTargetMs;
-    const rolloverText = hasSplit
-      ? t.rolloverAtPlus10s
-      : isPre725WhatIf
-        ? t.droppedFirst10s
-        : t.noRolloverInWindow;
-
-    dlEl.innerHTML = "";
-    const entries = [
-      [t.kvAnchor, fmtIso(sim.anchorMs)],
-      [
-        t.kvFirstPeriod,
-        first
-          ? `[${fmtDateOnly(first.periodStart)}, ${fmtDateOnly(first.periodEnd)})`
-          : "—"
-      ],
-      [t.kvRollover, rolloverText],
-      [t.kvQueries, `${sim.queries.length} (expected: 2)`]
-    ];
-    for (const [k, v] of entries) {
-      const dt = document.createElement("dt");
-      dt.textContent = k;
-      const dd = document.createElement("dd");
-      dd.textContent = v;
-      dlEl.append(dt, dd);
+  function renderScenePills() {
+    const wrap = document.getElementById("scene-pills");
+    wrap.innerHTML = "";
+    for (const sc of SCENES) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = state.lang === "zh" ? sc.zh : sc.en;
+      btn.setAttribute("aria-pressed", String(state.sceneId === sc.id));
+      btn.addEventListener("click", () => {
+        loadScene(sc.year, sc.month1, sc.startDay, sc.defaultCol, sc.id, sc.calYear);
+      });
+      wrap.appendChild(btn);
     }
   }
 
-  function renderPresets(t, currentIso) {
-    const row = document.getElementById("preset-row");
-    row.innerHTML = "";
-    for (const p of t.presets) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "preset-btn" + (p.fail ? " is-fail-preset" : "");
-      btn.textContent = p.label;
-      btn.setAttribute("aria-pressed", String(p.iso === currentIso));
-      btn.addEventListener("click", () => {
-        const nextOffset = isoToOffset(p.iso);
-        state.dayOffset = Math.max(0, Math.min(499, nextOffset));
-        slider.value = String(state.dayOffset);
-        updateRangeFallbackProgress();
-        render();
-      });
-      row.appendChild(btn);
-    }
-  }
-
-  function renderChapters(t) {
-    const nav = document.getElementById("chapters-nav");
-    nav.innerHTML = "";
-    t.chapters.forEach((ch, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "chapter-tab";
-      btn.setAttribute("aria-pressed", String(idx === state.chapterIndex));
-      const d = document.createElement("span");
-      d.className = "tab-date";
-      d.textContent = ch.date;
-      const s = document.createElement("span");
-      s.textContent = ch.short;
-      btn.append(d, s);
-      btn.addEventListener("click", () => {
-        state.chapterIndex = idx;
-        state.dayOffset = isoToOffset(ch.jumpIso);
-        slider.value = String(state.dayOffset);
-        updateRangeFallbackProgress();
-        render();
-      });
-      nav.appendChild(btn);
-    });
-
-    const active = t.chapters[state.chapterIndex];
-    const detail = document.getElementById("chapter-detail");
-    detail.innerHTML = "";
-    const h3 = document.createElement("h3");
-    h3.textContent = active.heading;
-    const p = document.createElement("p");
-    p.textContent = active.body;
-    const pre = document.createElement("pre");
-    const code = document.createElement("code");
-    code.textContent = active.code;
-    pre.appendChild(code);
-    detail.append(h3, p, pre);
-  }
-
-  function renderYearCalendarAndTable(t, selectedIso) {
+  /**
+   * Renders all 12 months (365 / 366 day buttons) of `state.calendarYear`,
+   * collects all `(srcIso -> targetIso)` month-end truncation pairs,
+   * and draws dashed SVG arrows connecting each exploding date to its clamped landing date.
+   */
+  function renderFullYearCalendarAndTable(t, activeMonth1, activeDay) {
     const grid = document.getElementById("months-grid");
     grid.innerHTML = "";
     const tbody = document.getElementById("failure-table-body");
     tbody.innerHTML = "";
 
-    const year = 2027;
-    for (let m = 0; m < 12; m++) {
-      const box = document.createElement("div");
-      box.className = "month-box";
-      const h3 = document.createElement("h3");
-      h3.textContent = `${MONTH_NAMES[m]} ${year}`;
-      const daysWrap = document.createElement("div");
-      daysWrap.className = "days-wrap";
+    const y = state.calendarYear;
+    const pairs = [];
+    const targetSet = new Set();
 
-      const daysInMonth = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
-      for (let d = 1; d <= daysInMonth; d++) {
-        const nowMs = Date.UTC(year, m, d, 8, 7, 30, 0);
-        const iso = fmtDateOnly(nowMs);
-        const oldAnchor = checkedSubOneMonth(nowMs + 10_000);
-        const oldSim = simulateTurnTest(nowMs, oldAnchor, periodAtSigned);
-        const newSim = simulateTurnTest(nowMs, nowMs + 10_000, periodAtSigned);
-
-        const cell = document.createElement("button");
-        cell.type = "button";
-        cell.className =
-          "day-cell " +
-          (oldSim.passed ? "cell-pass" : "cell-fail") +
-          (iso === selectedIso ? " is-selected" : "");
-        cell.textContent = String(d);
-        cell.setAttribute(
-          "aria-label",
-          `${iso}: ${oldSim.passed ? "PASS" : "FAIL"}`
-        );
-        cell.addEventListener("click", () => {
-          state.dayOffset = isoToOffset(iso);
-          slider.value = String(state.dayOffset);
-          updateRangeFallbackProgress();
-          render();
-        });
-        daysWrap.appendChild(cell);
-
-        if (!oldSim.passed) {
-          const tr = document.createElement("tr");
-          const thRow = document.createElement("th");
-          thRow.scope = "row";
-          thRow.textContent = iso;
-
-          const tdPrev = document.createElement("td");
-          tdPrev.textContent = fmtDateOnly(oldAnchor);
-
-          const tdShift = document.createElement("td");
-          tdShift.textContent = fmtDateOnly(oldSim.insertedRows[0].periodStart);
-
-          const tdOld = document.createElement("td");
-          tdOld.textContent = `PANIC (${oldSim.queries.length} query)`;
-
-          const tdNew = document.createElement("td");
-          tdNew.textContent = `PASS (${newSim.queries.length} queries)`;
-
-          tr.append(thRow, tdPrev, tdShift, tdOld, tdNew);
-          tbody.appendChild(tr);
+    // First pass: find all failing dates and their clamped previous-month landing dates
+    for (let m1 = 1; m1 <= 12; m1++) {
+      const curMax = daysInMonth(y, m1);
+      const prev = prevYearMonth(y, m1);
+      const prevMax = daysInMonth(prev.year, prev.month1);
+      if (m1 > 1 && curMax > prevMax) {
+        const targetIso = makeIso(y, m1 - 1, prevMax);
+        targetSet.add(targetIso);
+        let fanIndex = 0;
+        for (let d = prevMax + 1; d <= curMax; d++) {
+          pairs.push({
+            srcIso: makeIso(y, m1, d),
+            targetIso,
+            srcMonth1: m1,
+            srcDay: d,
+            dstMonth1: m1 - 1,
+            dstDay: prevMax,
+            fanIndex
+          });
+          fanIndex += 1;
         }
       }
-
-      box.append(h3, daysWrap);
-      grid.appendChild(box);
     }
+    state.clampPairs = pairs;
+
+    document.getElementById("year-heading").textContent = t.yearHeading(y, pairs.length);
+    document.getElementById("year-sub").textContent = t.yearSub;
+    document.getElementById("cal-year-2027").textContent = t.calBtn2027;
+    document.getElementById("cal-year-2028").textContent = t.calBtn2028;
+    document.getElementById("cal-year-2027").setAttribute("aria-pressed", String(y === 2027));
+    document.getElementById("cal-year-2028").setAttribute("aria-pressed", String(y === 2028));
+    document.getElementById("leg-pass").textContent = t.legPass;
+    document.getElementById("leg-fail").textContent = t.legFail;
+    document.getElementById("leg-target").textContent = t.legTarget;
+    document.getElementById("leg-arrow").textContent = t.legArrow;
+
+    const failSet = new Set(pairs.map((p) => p.srcIso));
+
+    for (let m1 = 1; m1 <= 12; m1++) {
+      const curMax = daysInMonth(y, m1);
+      const prev = prevYearMonth(y, m1);
+      const prevMax = daysInMonth(prev.year, prev.month1);
+      const failCount = Math.max(0, curMax - prevMax);
+
+      const card = document.createElement("div");
+      card.className = "month-card";
+
+      const h3 = document.createElement("h3");
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = t.fmtMonthYear(y, m1);
+      const countSpan = document.createElement("span");
+      countSpan.className = "m-count";
+      countSpan.textContent = t.monthFailTag(failCount);
+      h3.append(titleSpan, countSpan);
+
+      const daysGrid = document.createElement("div");
+      daysGrid.className = "days-grid";
+
+      for (let d = 1; d <= curMax; d++) {
+        const iso = makeIso(y, m1, d);
+        const isFail = failSet.has(iso);
+        const isTarget = targetSet.has(iso);
+        const isSelected = m1 === activeMonth1 && d === activeDay;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.date = iso;
+        let cls = "cal-day " + (isFail ? "is-fail" : "is-pass");
+        if (isTarget) cls += " is-clamp-target";
+        if (isSelected) cls += " is-active-day";
+        btn.className = cls;
+        btn.textContent = String(d);
+        btn.setAttribute(
+          "aria-label",
+          isFail
+            ? `${iso} (${t.pillFail} -> ${t.fmtMonthDay(prev.month1, prevMax)})`
+            : iso
+        );
+
+        btn.addEventListener("click", () => {
+          jumpToSpecificDate(y, m1, d);
+        });
+        if (isFail) {
+          btn.addEventListener("mouseenter", () => {
+            state.hoveredFailIso = iso;
+            drawCalendarClampArrows();
+          });
+          btn.addEventListener("mouseleave", () => {
+            state.hoveredFailIso = null;
+            drawCalendarClampArrows();
+          });
+        }
+
+        daysGrid.appendChild(btn);
+      }
+
+      card.append(h3, daysGrid);
+      grid.appendChild(card);
+
+      // Populate accessible summary table
+      for (let d = prevMax + 1; d <= curMax; d++) {
+        const tr = document.createElement("tr");
+        const th = document.createElement("th");
+        th.scope = "row";
+        th.textContent = makeIso(y, m1, d);
+        const tdPrev = document.createElement("td");
+        tdPrev.textContent = t.fmtMonthDay(prev.month1, prevMax);
+        const tdStuck = document.createElement("td");
+        tdStuck.textContent = t.fmtMonthDay(m1, prevMax);
+        const tdOld = document.createElement("td");
+        tdOld.textContent = t.pillFail;
+        const tdNew = document.createElement("td");
+        tdNew.textContent = t.pillPass;
+        tr.append(th, tdPrev, tdStuck, tdOld, tdNew);
+        tbody.appendChild(tr);
+      }
+    }
+
+    requestAnimationFrame(drawCalendarClampArrows);
+  }
+
+  function drawCalendarClampArrows() {
+    if (!calendarStage || !clampSvg) return;
+    const stageRect = calendarStage.getBoundingClientRect();
+    if (stageRect.width === 0 || stageRect.height === 0) return;
+
+    clampSvg.setAttribute("viewBox", `0 0 ${stageRect.width} ${stageRect.height}`);
+
+    const activeMonth1 = state.month1;
+    const activeDay = state.startDay + state.colIndex;
+
+    let defs = `<defs>
+      <marker id="clamp-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--fail-border)" />
+      </marker>
+      <marker id="clamp-arrow-hi" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+        <path d="M 0 1 L 9.5 5 L 0 9 z" fill="var(--fail-border)" />
+      </marker>
+    </defs>`;
+
+    let paths = "";
+
+    for (const pair of state.clampPairs) {
+      const srcEl = calendarStage.querySelector(`[data-date="${pair.srcIso}"]`);
+      const dstEl = calendarStage.querySelector(`[data-date="${pair.targetIso}"]`);
+      if (!srcEl || !dstEl) continue;
+
+      const sRect = srcEl.getBoundingClientRect();
+      const dRect = dstEl.getBoundingClientRect();
+
+      const sx = sRect.left - stageRect.left + sRect.width / 2;
+      const sy = sRect.top - stageRect.top + sRect.height / 2;
+      const tx = dRect.left - stageRect.left + dRect.width / 2;
+      const ty = dRect.top - stageRect.top + dRect.height / 2;
+
+      const isSameRow = Math.abs(sy - ty) < 55;
+      const isHighlighted =
+        state.hoveredFailIso === pair.srcIso ||
+        (state.hoveredFailIso === null &&
+          pair.srcMonth1 === activeMonth1 &&
+          pair.srcDay === activeDay);
+
+      const strokeW = isHighlighted ? 2.6 : 1.75;
+      const opacity = isHighlighted ? 1 : state.hoveredFailIso ? 0.35 : 0.78;
+      const dash = isHighlighted ? "6 3.5" : "4.5 3.5";
+      const marker = isHighlighted ? "url(#clamp-arrow-hi)" : "url(#clamp-arrow)";
+
+      let dPath = "";
+      if (isSameRow) {
+        // Start at bottom edge of red failing cell, arc cleanly below both month cards,
+        // and point upward into bottom edge of amber target cell!
+        const x1 = sx;
+        const y1 = sRect.bottom - stageRect.top + 1;
+        const x2 = tx + pair.fanIndex * 3;
+        const y2 = dRect.bottom - stageRect.top + 2;
+        const dip = Math.max(y1, y2) + 15 + pair.fanIndex * 8;
+        dPath = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${dip.toFixed(1)}, ${x2.toFixed(1)} ${dip.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      } else {
+        // Cross-row jump (May 31 on Row 2 Col 1 -> Apr 30 on Row 1 Col 4):
+        // Route cleanly around the left gutter and inter-row hallway so zero calendar cells are crossed!
+        const srcCard = srcEl.closest(".month-card").getBoundingClientRect();
+        const x1 = sx;
+        const y1 = sRect.bottom - stageRect.top + 1;
+        const yUnder = srcCard.bottom - stageRect.top + 10;
+        const xGutter = -10;
+        const yHall = srcCard.top - stageRect.top - 7;
+        const x2 = tx;
+        const y2 = dRect.bottom - stageRect.top + 2;
+        const r = 8;
+        dPath = [
+          `M ${x1.toFixed(1)} ${y1.toFixed(1)}`,
+          `L ${x1.toFixed(1)} ${(yUnder - r).toFixed(1)}`,
+          `Q ${x1.toFixed(1)} ${yUnder.toFixed(1)} ${(x1 - r).toFixed(1)} ${yUnder.toFixed(1)}`,
+          `L ${(xGutter + r).toFixed(1)} ${yUnder.toFixed(1)}`,
+          `Q ${xGutter} ${yUnder.toFixed(1)} ${xGutter} ${(yUnder - r).toFixed(1)}`,
+          `L ${xGutter} ${(yHall + r).toFixed(1)}`,
+          `Q ${xGutter} ${yHall.toFixed(1)} ${(xGutter + r)} ${yHall.toFixed(1)}`,
+          `L ${(x2 - r).toFixed(1)} ${yHall.toFixed(1)}`,
+          `Q ${x2.toFixed(1)} ${yHall.toFixed(1)} ${x2.toFixed(1)} ${(yHall - r).toFixed(1)}`,
+          `L ${x2.toFixed(1)} ${y2.toFixed(1)}`
+        ].join(" ");
+      }
+
+      paths += `<path d="${dPath}" fill="none" stroke="var(--fail-border)" stroke-width="${strokeW}" stroke-dasharray="${dash}" stroke-linecap="round" opacity="${opacity}" marker-end="${marker}" />`;
+    }
+
+    clampSvg.innerHTML = defs + paths;
   }
 
   function render() {
@@ -619,99 +548,211 @@ let anchor = now + 10_000; // 不再做月份减法，全年 365/366 天零截�
     document.getElementById("skip-link").textContent = t.skip;
     document.getElementById("page-title").textContent = t.title;
     document.getElementById("page-subtitle").textContent = t.subtitle;
-    document.getElementById("pr-link").textContent = t.viewPr;
-    document.getElementById("slider-label").textContent = t.sliderLabel;
-    document.getElementById("day-slider-hint").textContent = t.sliderHint;
-
-    document.getElementById("lang-en").setAttribute("aria-pressed", String(state.lang === "en"));
+    document.getElementById("pr-link").textContent = t.prBtn;
     document.getElementById("lang-zh").setAttribute("aria-pressed", String(state.lang === "zh"));
+    document.getElementById("lang-en").setAttribute("aria-pressed", String(state.lang === "en"));
 
-    const nowMs = offsetToMs(state.dayOffset);
-    const currentIso = fmtDateOnly(nowMs);
-    document.getElementById("active-date-badge").textContent = fmtIso(nowMs);
+    playBtn.textContent = state.timerId !== null ? t.pause : t.play;
+    document.getElementById("slider-label").textContent = t.sliderLabel;
+    document.getElementById("hdr-row-label").textContent = t.hdrRow;
+    document.getElementById("row1-title").textContent = t.row1Title;
+    document.getElementById("row1-sub").textContent = t.row1Sub;
+    document.getElementById("row2-title").textContent = t.row2Title;
+    document.getElementById("row2-sub").textContent = t.row2Sub;
+    document.getElementById("row3-title").textContent = t.row3Title;
+    document.getElementById("row3-sub").textContent = t.row3Sub;
 
-    const periodFnForAfter = state.simulatePre725 ? periodAtOct28 : periodAtSigned;
-    const oldAnchor = checkedSubOneMonth(nowMs + 10_000);
-    const beforeSim = simulateTurnTest(nowMs, oldAnchor, periodAtSigned);
-    const afterSim = simulateTurnTest(nowMs, nowMs + 10_000, periodFnForAfter);
+    const curMax = daysInMonth(state.year, state.month1);
+    const prev = prevYearMonth(state.year, state.month1);
+    const prevMax = daysInMonth(prev.year, prev.month1);
+    const next = nextYearMonth(state.year, state.month1);
 
-    // Before card
-    document.getElementById("before-title").textContent = t.beforeTitle;
-    const cardBefore = document.getElementById("card-before");
-    cardBefore.className = "sim-card " + (beforeSim.passed ? "is-pass" : "is-fail");
-    const beforePill = document.getElementById("before-pill");
-    beforePill.className = "status-pill " + (beforeSim.passed ? "pass" : "fail");
-    beforePill.textContent = beforeSim.passed ? t.passBadge : t.failBadge;
-    renderKv(document.getElementById("before-kv"), t, beforeSim, false);
-    document.getElementById("before-timeline").innerHTML = renderTimelineSvg(
-      beforeSim,
-      t.svgTitleBefore,
-      false
+    const todayDay = state.startDay + state.colIndex;
+    const clampedDay = Math.min(todayDay, prevMax);
+    const isClamped = todayDay > prevMax;
+    const clampedCol = clampedDay - state.startDay;
+    const lagDays = todayDay - clampedDay;
+
+    document.getElementById("today-readout").textContent = t.fmtFullDate(
+      state.year,
+      state.month1,
+      todayDay
     );
-    const beforeExplain = document.getElementById("before-explain");
-    beforeExplain.className = "explain-banner " + (beforeSim.passed ? "pass" : "fail");
-    beforeExplain.textContent = beforeSim.passed
-      ? t.explainBeforePass(currentIso, fmtDateOnly(oldAnchor))
-      : t.explainBeforeFail(
-          currentIso,
-          fmtDateOnly(oldAnchor),
-          fmtDateOnly(beforeSim.insertedRows[0].periodStart)
+
+    // 1. Render 7 column headers
+    const hdrWrap = document.getElementById("day-headers");
+    hdrWrap.innerHTML = "";
+    for (let c = 0; c < 7; c++) {
+      const rawDay = state.startDay + c;
+      const isOverflow = c === 6;
+      const inNextMonth = rawDay > curMax;
+      const dispMonth = inNextMonth ? next.month1 : state.month1;
+      const dispDay = inNextMonth ? rawDay - curMax : rawDay;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "day-hdr-btn" + (isOverflow ? " is-overflow" : "");
+      if (!isOverflow) {
+        btn.setAttribute("aria-pressed", String(c === state.colIndex));
+        btn.addEventListener("click", () => {
+          stopAutoPlay();
+          state.colIndex = c;
+          slider.value = String(c);
+          updateSliderProgress();
+          render();
+        });
+      } else {
+        btn.disabled = true;
+      }
+
+      const mainTxt = document.createElement("span");
+      mainTxt.textContent = t.fmtMonthDay(dispMonth, dispDay);
+      const subTxt = document.createElement("span");
+      subTxt.className = "day-hdr-sub";
+      subTxt.textContent =
+        c === state.colIndex
+          ? t.todayTag
+          : c === state.colIndex + 1
+            ? "+24h"
+            : "\u00a0";
+      btn.append(mainTxt, subTxt);
+      hdrWrap.appendChild(btn);
+    }
+
+    // 2. Render Track 1: Last month lookup cells
+    const prevWrap = document.getElementById("prev-month-cells");
+    prevWrap.innerHTML = "";
+    for (let c = 0; c < 7; c++) {
+      const cell = document.createElement("div");
+      if (c === 6) {
+        cell.className = "prev-cell";
+        cell.style.visibility = "hidden";
+        prevWrap.appendChild(cell);
+        continue;
+      }
+      const d = state.startDay + c;
+      const existsInPrev = d <= prevMax;
+      let cls = "prev-cell";
+      if (!existsInPrev) cls += " is-wall";
+      if (!isClamped && c === state.colIndex) cls += " is-landed-ok";
+      if (isClamped && c === clampedCol) cls += " is-landed-clamped";
+      if (isClamped && c === state.colIndex) cls += " is-hit-wall";
+      cell.className = cls;
+
+      const line1 = document.createElement("span");
+      const line2 = document.createElement("span");
+      line2.className = "cell-note";
+
+      if (existsInPrev) {
+        line1.textContent = t.fmtMonthDay(prev.month1, d);
+        line2.textContent =
+          isClamped && c === clampedCol
+            ? t.clampedHere
+            : !isClamped && c === state.colIndex
+              ? "✓"
+              : "";
+      } else {
+        line1.textContent = `✕ ${t.noDay(t.fmtMonthOnly(prev.month1), d)}`;
+        line2.textContent = c === state.colIndex ? "💥" : "";
+      }
+
+      cell.append(line1, line2);
+      prevWrap.appendChild(cell);
+    }
+
+    // 3. Position Track 2 & Track 3
+    const board = document.getElementById("ruler-board");
+    board.style.setProperty("--day-col", String(state.colIndex));
+
+    const rowBefore = document.getElementById("row-before");
+    rowBefore.className = "ruler-row track-before " + (isClamped ? "is-fail" : "is-pass");
+
+    const beforePill = document.getElementById("before-pill");
+    beforePill.className = "verdict-pill " + (isClamped ? "fail" : "pass");
+    beforePill.textContent = isClamped ? t.pillFail : t.pillPass;
+
+    const beforeWin = document.getElementById("before-window");
+    beforeWin.className = "pass-window " + (isClamped ? "is-unsplit-fail" : "is-split");
+    document.getElementById("before-piece-a").textContent = t.pieceA;
+    document.getElementById("before-piece-b").textContent = isClamped
+      ? t.pieceBUnsplit
+      : t.pieceBSplit;
+
+    const beforeCutoff = document.getElementById("before-cutoff");
+    const effectiveBeforeCutCol = Math.max(-0.2, clampedCol);
+    beforeCutoff.style.setProperty("--cut-col", String(effectiveBeforeCutCol));
+    beforeCutoff.className = "cutoff-marker marker-before" + (isClamped ? " is-stuck" : "");
+    document.getElementById("before-scissor-tag").textContent = isClamped
+      ? t.scissorStuck(clampedDay)
+      : t.scissorOk;
+
+    const gapEl = document.getElementById("before-gap");
+    if (isClamped) {
+      const leftPct = ((Math.max(0, clampedCol) + 0.46) / 7) * 100;
+      const rightEdgePct = ((state.colIndex + 0.12) / 7) * 100;
+      gapEl.hidden = false;
+      gapEl.style.left = `${leftPct}%`;
+      gapEl.style.width = `${Math.max(4, rightEdgePct - leftPct)}%`;
+      document.getElementById("before-gap-label").textContent = t.gapLabel(lagDays);
+    } else {
+      gapEl.hidden = true;
+    }
+
+    document.getElementById("after-pill").textContent = t.pillPass;
+    document.getElementById("after-piece-a").textContent = t.pieceA;
+    document.getElementById("after-piece-b").textContent = t.pieceBSplit;
+    const afterCutoff = document.getElementById("after-cutoff");
+    afterCutoff.style.setProperty("--cut-col", String(state.colIndex));
+    document.getElementById("after-scissor-tag").textContent = t.scissorOk;
+
+    const summaryEl = document.getElementById("live-summary");
+    summaryEl.className = "live-summary " + (isClamped ? "is-fail" : "is-pass");
+    summaryEl.textContent = isClamped
+      ? t.summaryFail(
+          t.fmtFullDate(state.year, state.month1, todayDay),
+          t.fmtMonthOnly(prev.month1),
+          todayDay,
+          t.fmtMonthDay(prev.month1, clampedDay),
+          t.fmtMonthDay(state.month1, clampedDay),
+          lagDays
+        )
+      : t.summaryPass(
+          t.fmtFullDate(state.year, state.month1, todayDay),
+          t.fmtMonthDay(prev.month1, todayDay)
         );
 
-    // After card
-    document.getElementById("after-title").textContent = state.simulatePre725
-      ? t.afterTitleOct28
-      : t.afterTitle;
-    const cardAfter = document.getElementById("card-after");
-    cardAfter.className = "sim-card " + (afterSim.passed ? "is-pass" : "is-fail");
-    const afterPill = document.getElementById("after-pill");
-    afterPill.className = "status-pill " + (afterSim.passed ? "pass" : "fail");
-    afterPill.textContent = afterSim.passed ? t.passBadge : t.failBadge;
-    renderKv(document.getElementById("after-kv"), t, afterSim, state.simulatePre725);
-    document.getElementById("after-timeline").innerHTML = renderTimelineSvg(
-      afterSim,
-      t.svgTitleAfter,
-      state.simulatePre725
-    );
-    const afterExplain = document.getElementById("after-explain");
-    afterExplain.className = "explain-banner " + (afterSim.passed ? "pass" : "fail");
-    afterExplain.textContent = state.simulatePre725
-      ? t.explainAfterOct28Fail()
-      : t.explainAfterPass(currentIso);
-
-    // History & What-if
-    document.getElementById("history-heading").textContent = t.historyHeading;
-    document.getElementById("history-desc").textContent = t.historyDesc;
-    document.getElementById("whatif-text").textContent = t.whatifPrompt;
-    const whatifBtn = document.getElementById("whatif-toggle");
-    whatifBtn.setAttribute("aria-pressed", String(state.simulatePre725));
-    whatifBtn.textContent = state.simulatePre725 ? t.whatifBtnOn : t.whatifBtnOff;
-
-    // Heatmap & Table
-    document.getElementById("heatmap-heading").textContent = t.heatmapHeading;
-    document.getElementById("heatmap-desc").textContent = t.heatmapDesc;
-    document.getElementById("legend-pass").textContent = t.legendPass;
-    document.getElementById("legend-fail").textContent = t.legendFail;
+    document.getElementById("why1-title").textContent = t.why1Title;
+    document.getElementById("why1-body").textContent = t.why1Body;
+    document.getElementById("why2-title").textContent = t.why2Title;
+    document.getElementById("why2-body").textContent = t.why2Body;
+    document.getElementById("why3-title").textContent = t.why3Title;
+    document.getElementById("why3-body").textContent = t.why3Body;
+    document.getElementById("drawer-summary").textContent = t.drawerSummary;
+    document.getElementById("code-before-h").textContent = t.codeBeforeH;
+    document.getElementById("code-after-h").textContent = t.codeAfterH;
     document.getElementById("table-caption").textContent = t.tableCaption;
     document.getElementById("th-date").textContent = t.thDate;
     document.getElementById("th-prev").textContent = t.thPrev;
     document.getElementById("th-shifted").textContent = t.thShifted;
     document.getElementById("th-old").textContent = t.thOld;
     document.getElementById("th-new").textContent = t.thNew;
-
-    // Root cause & Footer
-    document.getElementById("rootcause-heading").textContent = t.rootHeading;
-    document.getElementById("rootcause-body").textContent = t.rootBody;
     document.getElementById("footer-left").textContent = t.footerLeft;
 
-    renderPresets(t, currentIso);
-    renderChapters(t);
-    renderYearCalendarAndTable(t, currentIso);
+    renderScenePills();
+    renderFullYearCalendarAndTable(t, state.month1, todayDay);
   }
 
   slider.addEventListener("input", () => {
-    state.dayOffset = Number(slider.value);
-    updateRangeFallbackProgress();
+    stopAutoPlay();
+    state.colIndex = Number(slider.value);
+    updateSliderProgress();
+    render();
+  });
+
+  playBtn.addEventListener("click", toggleAutoPlay);
+
+  document.getElementById("lang-zh").addEventListener("click", () => {
+    state.lang = "zh";
     render();
   });
 
@@ -720,22 +761,23 @@ let anchor = now + 10_000; // 不再做月份减法，全年 365/366 天零截�
     render();
   });
 
-  document.getElementById("lang-zh").addEventListener("click", () => {
-    state.lang = "zh";
+  document.getElementById("cal-year-2027").addEventListener("click", () => {
+    state.calendarYear = 2027;
     render();
   });
 
-  document.getElementById("whatif-toggle").addEventListener("click", () => {
-    state.simulatePre725 = !state.simulatePre725;
-    if (state.simulatePre725) {
-      state.chapterIndex = 1;
-      state.dayOffset = isoToOffset("2026-11-03");
-      slider.value = String(state.dayOffset);
-      updateRangeFallbackProgress();
-    }
+  document.getElementById("cal-year-2028").addEventListener("click", () => {
+    state.calendarYear = 2028;
     render();
   });
 
-  updateRangeFallbackProgress();
+  if (typeof ResizeObserver !== "undefined" && calendarStage) {
+    const ro = new ResizeObserver(() => drawCalendarClampArrows());
+    ro.observe(calendarStage);
+  } else {
+    window.addEventListener("resize", drawCalendarClampArrows);
+  }
+
+  updateSliderProgress();
   render();
 })();
