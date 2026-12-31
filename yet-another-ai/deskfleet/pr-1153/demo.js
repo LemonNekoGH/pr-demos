@@ -33,8 +33,8 @@
       startDay: 26,
       defaultCol: 5,
       calYear: 2027,
-      en: "Dec 2026 (Today: stuck 1 day)",
-      zh: "2026年12月底（今天：卡在30号）"
+      en: "2026-12 (Dec 31)",
+      zh: "2026-12 月底（今天）"
     },
     {
       id: "mar-2027",
@@ -43,8 +43,8 @@
       startDay: 26,
       defaultCol: 5,
       calYear: 2027,
-      en: "Mar 2027 (Stuck 3 days in a row!)",
-      zh: "2027年3月底（连卡 3 天！）"
+      en: "2027-03 (3-day clamp)",
+      zh: "2027-03 月底（连卡3天）"
     },
     {
       id: "mar-2028",
@@ -53,8 +53,8 @@
       startDay: 26,
       defaultCol: 4,
       calYear: 2028,
-      en: "Mar 2028 (Leap year: 29th passes)",
-      zh: "2028闰年3月底（2月有29号）"
+      en: "2028-03 (Leap year)",
+      zh: "2028-03 闰年（2月有29）"
     },
     {
       id: "nov-2026",
@@ -63,152 +63,121 @@
       startDay: 1,
       defaultCol: 2,
       calYear: 2027,
-      en: "Nov 3, 2026 (When test was written)",
-      zh: "2026年11月初（刚写下测试时）"
+      en: "2026-11-03 (PR #305)",
+      zh: "2026-11-03（写测试当天）"
     }
-  ];
-
-  const EN_MONTHS = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
   ];
 
   const I18N = {
     en: {
-      docTitle: "PR #1153 Visual Billing Line Demo | PR Demos",
+      docTitle: "PR #1153 Visual Demo | PR Demos",
       skip: "Skip to main content",
-      title: "Why Subtracting 1 Month Froze the Billing Line on Dec 31",
-      subtitle:
-        "Drag \"Today\" left and right: watch the 24-hour pass move forward while the old billing cutoff line hits last month's missing day and gets stuck behind.",
+      title: "PR #1153 · Month-End Billing Split",
       prBtn: "PR #1153",
-      play: "▶ Auto-Play",
+      play: "▶ Play",
       pause: "⏸ Pause",
-      sliderLabel: "Drag \"Today\" across the calendar:",
-      hdrRow: "Today's Date",
+      sliderLabel: "Slide Today:",
+      hdrRow: "Calendar",
       todayTag: "Today",
-      row1Title: "1. Look up 1 month ago",
-      row1Sub: "Old test subtracted 1 month first",
-      noDay: (mName, d) => `No ${mName} ${d}!`,
-      clampedHere: "Clamped!",
-      row2Title: "Before (#305)",
-      row2Sub: "Cutoff lands on that looked-up day number",
-      row3Title: "After (#1153)",
-      row3Sub: "Pin cutoff directly at Today + 10s (no detour)",
-      pillPass: "Split in 2 ✓",
-      pillFail: "Only 1 piece ✗",
-      pieceA: "M1",
-      pieceBSplit: "M2 (24h)",
-      pieceBUnsplit: "24h Uncut (1 bill)",
-      scissorOk: "✂ Cutoff",
-      scissorStuck: (d) => `✂ Stuck on ${d}!`,
-      gapLabel: (days) =>
-        days === 1 ? "◀ 1d behind" : `◀ Stuck ${days} days behind!`,
-      summaryPass: (curLabel, prevLabel) =>
-        `✅ On ${curLabel}: "${prevLabel}" exists last month, so the old cutoff lands right inside today's 24-hour pass and cuts it into 2 monthly bills — same as #1153.`,
-      summaryFail: (curLabel, prevMonthName, day, clampedPrevLabel, stuckCurLabel, lagDays) =>
-        `❌ On ${curLabel}: ${prevMonthName} has NO day ${day}! Subtracting 1 month hits the wall and falls back to ${clampedPrevLabel}, trapping this month's cutoff back on ${stuckCurLabel} (${lagDays} ${lagDays === 1 ? "day" : "days"} behind). Today's 24-hour pass isn't cut in two!`,
-      why1Title: "1. What is the test checking?",
-      why1Body:
-        "When a 24-hour relay pass crosses a monthly billing boundary, usage must be split into 2 separate monthly bills (before and after the line).",
-      why2Title: "2. Why did it jump back 1 month?",
-      why2Body:
-        "On Nov 3 (#305), the billing function rejected future dates, forcing a \"-1 month\" detour. On Nov 30 (#725), free trials unlocked future dates.",
-      why3Title: "3. Why did it fail on Dec 31?",
-      why3Body:
-        "Nov 3 – Dec 30 never hit a shorter previous month. Dec 31 was the first day where last month (Nov, 30 days) lacked day 31, trapping the cutoff on Dec 30.",
-      yearHeading: (y, n) =>
-        `Full-Year ${y} Failure Calendar (${n} Red Exploding Days & Dashed -1 Month Landing Lines)`,
-      yearSub:
-        "Dashed curves connect every red failing date to the exact day it gets truncated to after subtracting 1 month. Click any day square to simulate it above.",
-      calBtn2027: "2027 Non-Leap (7 fail days)",
-      calBtn2028: "2028 Leap Year (6 fail days)",
-      legPass: "Passes (no truncation)",
-      legFail: "Explodes (day > prev month)",
-      legTarget: "Truncated landing date (-1 mo)",
-      legArrow: "Dashed line: -1 month truncation jump",
-      monthFailTag: (n) => (n > 0 ? `${n} fail` : ""),
-      drawerSummary: "Show Rust code diff & affected calendar dates table (optional)",
-      codeBeforeH: "Before (PR #305 · Nov 3, 2026)",
-      codeAfterH: "After (PR #1153 · Dec 31, 2026)",
-      tableCaption: "All Calendar Dates in Selected Year Where Subtracting 1 Month Traps the Cutoff Line",
-      thDate: "Test Date",
-      thPrev: "Clamped Last-Month Day",
-      thShifted: "Trapped Cutoff Day",
-      thOld: "Before (#305)",
-      thNew: "After (#1153)",
-      footerLeft: "Interactive visual explanation for yet-another-ai/deskfleet#1153.",
-      fmtMonthDay: (m1, d) => `${EN_MONTHS[m1 - 1]} ${d}`,
-      fmtFullDate: (y, m1, d) => `${EN_MONTHS[m1 - 1]} ${d}, ${y}`,
-      fmtMonthYear: (y, m1) => `${EN_MONTHS[m1 - 1]} ${y}`,
-      fmtMonthOnly: (m1) => EN_MONTHS[m1 - 1]
+      row1Title: "① Today − 1 Mo",
+      row1Sub: "Saved as billing day",
+      noDay: (m1, d) => `No ${m1}/${d}`,
+      row2Title: "Before",
+      row2Sub: "Renews on ①'s day",
+      row3Title: "After #1153",
+      row3Sub: "Anchor = Today + 10s",
+      pillPass: "2 Bills ✓",
+      pillFail: "1 Bill ✗",
+      pieceA: "①",
+      pieceBSplit: "② 24h",
+      pieceBUnsplit: "24h (all in ②)",
+      seamTag: (m1, d) => `✂ ${pad2(m1)}/${pad2(d)}`,
+      zoneSpan: (mA, dA, mB, dB) =>
+        `Bill ${pad2(mA)}/${pad2(dA)} → ${pad2(mB)}/${pad2(dB)}`,
+      keyZ1: "Billing Month ①",
+      keyZ2: "Billing Month ② (renews on anchor day-of-month, NOT the 1st!)",
+      key24h: "24h Pass (splits only if seam ✂ sits inside it)",
+      yearHeading: (y, n) => `${y} Full-Year Map (${n} Truncated Days)`,
+      calBtn2027: "2027 (7)",
+      calBtn2028: "2028 Leap (6)",
+      legPass: "2 Bills ✓",
+      legFail: "1 Bill ✗ (day > prev mo)",
+      legTarget: "Truncated -1 mo anchor",
+      legArrow: "-1 mo truncation",
+      monthFailTag: (n) => (n > 0 ? `×${n}` : ""),
+      gitHeading: "58-Day Git Timeline",
+      gitNodes: [
+        { top: "10-28 · #101", label: "Future anchor blocked", boom: false },
+        { top: "11-03 · #305", label: "Used -1 month detour", boom: false },
+        { top: "11-30 · #725", label: "Trials allow future anchor", boom: false },
+        { top: "12-31 · #1153", label: "31 → Nov 30 clamps! Fixed", boom: true }
+      ],
+      drawerSummary: "Code diff & table",
+      codeBeforeH: "Before (#305)",
+      codeAfterH: "After (#1153)",
+      tableCaption: "Dates Where Subtracting 1 Month Traps the Billing Seam",
+      thDate: "Date",
+      thPrev: "-1 Month",
+      thShifted: "Seam",
+      thOld: "Before",
+      thNew: "After",
+      fmtShort: (m1, d) => `${pad2(m1)}/${pad2(d)}`,
+      fmtMonthYear: (y, m1) => `${y}-${pad2(m1)}`
     },
     zh: {
-      docTitle: "PR #1153 图形化交互演示 | PR Demos",
+      docTitle: "PR #1153 图形化演示 | PR Demos",
       skip: "跳转到主要内容",
-      title: "12月31日测试崩溃：为什么「减 1 个月」会让结账线卡死？",
-      subtitle:
-        "左右拖动下方滑块移动「今天」：看蓝色 24 小时流量包往右走时，旧写法的结账剪刀线是怎么撞上「上个月没有 31 号」被卡在原地落后的。",
-      prBtn: "查看 PR #1153",
-      play: "▶ 自动播放",
+      title: "PR #1153 · 月末账单切分演示",
+      prBtn: "PR #1153",
+      play: "▶ 播放",
       pause: "⏸ 暂停",
-      sliderLabel: "拖动滑块改变「今天是几号」：",
-      hdrRow: "本月日历",
+      sliderLabel: "拖动「今天」：",
+      hdrRow: "自然日历",
       todayTag: "今天",
-      row1Title: "① 先退回上个月同号",
-      row1Sub: "旧测试为了算锚点先减 1 个月",
-      noDay: (mName, d) => `${mName}无${d}号`,
-      clampedHere: "被迫退回这格!",
-      row2Title: "修复前 (#305)",
-      row2Sub: "按上月落点推回本月结账线",
-      row3Title: "修复后 (#1153)",
-      row3Sub: "不绕道上月，直接钉在今天+10秒",
-      pillPass: "切成 2 份 ✅",
-      pillFail: "没切开(仅1份) ❌",
-      pieceA: "上月",
-      pieceBSplit: "本月 (24h)",
-      pieceBUnsplit: "24h 未切开",
-      scissorOk: "✂ 结账线",
-      scissorStuck: (d) => `✂ 卡在${d}号!`,
-      gapLabel: (days) =>
-        days === 1 ? "◀ 落后 1 天" : `◀ 结账线落后 ${days} 天，切不到！`,
-      summaryPass: (curLabel, prevLabel) =>
-        `✅ 今天是 ${curLabel}：上个月真的有「${prevLabel}」，没撞墙！结账剪刀线顺利落进今天的 24 小时流量包里，把它切成前后 2 份月账单。`,
-      summaryFail: (curLabel, prevMonthName, day, clampedPrevLabel, stuckCurLabel, lagDays) =>
-        `❌ 今天是 ${curLabel}：因为${prevMonthName}根本没有 ${day} 号，减 1 个月撞墙退回了「${clampedPrevLabel}」，导致推回本月的结账线也卡死在「${stuckCurLabel}」（落后 ${lagDays} 天）！今天的 24 小时流量包完全没被切开，测试当场报错。`,
-      why1Title: "① 这个测试原本想测什么？",
-      why1Body:
-        "一张有效期 24 小时的流量凭证如果刚好跨过月度结账线，必须被切成「上月 + 本月」2 份账单分别统计。",
-      why2Title: "② 当初为什么非要绕道「减 1 个月」？",
-      why2Body:
-        "11 月 3 日写测试时，旧计费函数还不支持「未来时间」，只能先减 1 个月放到过去；直到 11 月 30 日上线免费试用期才解锁未来时间。",
-      why3Title: "③ 为什么潜伏 58 天到今天才爆？",
-      why3Body:
-        "11 月 3 日～12 月 30 日上个月都有对应日号；今天（12 月 31 日）第一次撞上「上个月（11 月）没有 31 号」，结账线被卡在 30 号。",
-      yearHeading: (y, n) =>
-        `全年爆炸日历（${y} 年共 ${n} 天爆炸 —— 红色虚线指向「减 1 个月」被截断落到的日期）`,
-      yearSub:
-        "每一条虚线箭头连接「当天爆炸日期 ⇢ 减去 1 个月后被截断落到的上月日期」；点击任意日期格即可在上方时间尺中联动演示。",
-      calBtn2027: "2027 平年（共 7 天爆炸）",
-      calBtn2028: "2028 闰年（2月有29号，6 天爆炸）",
-      legPass: "正常通过",
-      legFail: "爆炸日期（当天 > 上月天数）",
-      legTarget: "减 1 个月被截断落到的日期",
-      legArrow: "虚线箭头：减 1 个月截断落点",
-      monthFailTag: (n) => (n > 0 ? `炸 ${n} 天` : ""),
-      drawerSummary: "展开查看底层 Rust 代码对比与爆炸日期明细表（可选）",
-      codeBeforeH: "修复前（PR #305 · 2026-11-03）",
-      codeAfterH: "修复后（PR #1153 · 2026-12-31）",
-      tableCaption: "所选年份中所有会导致「减 1 个月」结账线卡死落后的日期",
-      thDate: "测试运行日期",
-      thPrev: "减 1 个月截断落点",
-      thShifted: "被卡住的结账线",
-      thOld: "修复前 (#305)",
-      thNew: "修复后 (#1153)",
-      footerLeft: "yet-another-ai/deskfleet#1153 图形化交互演示（零构建纯静态页）。",
-      fmtMonthDay: (m1, d) => `${m1}月${d}日`,
-      fmtFullDate: (y, m1, d) => `${y}年${m1}月${d}日`,
-      fmtMonthYear: (y, m1) => `${y}年 ${m1}月`,
-      fmtMonthOnly: (m1) => `${m1}月`
+      row1Title: "① 减 1 个月",
+      row1Sub: "写入数据库的开通日",
+      noDay: (m1, d) => `无 ${m1}/${d}`,
+      row2Title: "修复前",
+      row2Sub: "按 ① 的几号每月结账",
+      row3Title: "修复后 #1153",
+      row3Sub: "直接钉在今天 +10s",
+      pillPass: "2 份 ✓",
+      pillFail: "仅 1 份 ✗",
+      pieceA: "①",
+      pieceBSplit: "② 24h",
+      pieceBUnsplit: "24h 全落进 ②",
+      seamTag: (m1, d) => `✂ ${m1}/${d}结账`,
+      zoneSpan: (mA, dA, mB, dB) =>
+        `账单月 ${mA}/${dA} → ${mB}/${dB}`,
+      keyZ1: "紫色 = 上个会员账单月 ①",
+      keyZ2: "蓝色 = 新会员账单月 ②（按开通日几号结账，不是1号结账！）",
+      key24h: "24h 流量包（跨过 ✂ 结账分界线才会切成 2 份）",
+      yearHeading: (y, n) => `${y} 全年爆炸日历（${n} 天被截断）`,
+      calBtn2027: "2027 平年 (7天)",
+      calBtn2028: "2028 闰年 (6天)",
+      legPass: "2 份 ✓",
+      legFail: "爆炸 (仅 1 份 ✗)",
+      legTarget: "减 1 个月截断落点",
+      legArrow: "减 1 个月截断虚线",
+      monthFailTag: (n) => (n > 0 ? `炸${n}天` : ""),
+      gitHeading: "58 天演进时间线",
+      gitNodes: [
+        { top: "10-28 · #101", label: "初版不支持未来锚点", boom: false },
+        { top: "11-03 · #305", label: "被迫写「减 1 个月」", boom: false },
+        { top: "11-30 · #725", label: "试用期开放未来锚点", boom: false },
+        { top: "12-31 · #1153", label: "31→11/30 首次撞墙！1行修好", boom: true }
+      ],
+      drawerSummary: "展开代码对比与日期表",
+      codeBeforeH: "修复前 (#305)",
+      codeAfterH: "修复后 (#1153)",
+      tableCaption: "减 1 个月导致结账分界线提前的日期明细",
+      thDate: "日期",
+      thPrev: "减1个月落点",
+      thShifted: "结账分界线",
+      thOld: "修复前",
+      thNew: "修复后",
+      fmtShort: (m1, d) => `${m1}/${d}`,
+      fmtMonthYear: (y, m1) => `${y}年${m1}月`
     }
   };
 
@@ -237,6 +206,8 @@
 
   const slider = document.getElementById("day-slider");
   const playBtn = document.getElementById("play-btn");
+  const rulerBoard = document.getElementById("ruler-board");
+  const rulerFlowSvg = document.getElementById("ruler-flow-svg");
   const calendarStage = document.getElementById("calendar-stage");
   const clampSvg = document.getElementById("clamp-arrows-svg");
 
@@ -269,7 +240,7 @@
         stopAutoPlay();
         render();
       }
-    }, 900);
+    }, 850);
     render();
   }
 
@@ -288,7 +259,6 @@
 
   function jumpToSpecificDate(year, month1, day) {
     const maxD = daysInMonth(year, month1);
-    // Pick a 6-day window [startDay .. startDay+5] inside `month1` that contains `day`
     const startDay = Math.max(1, Math.min(day - 3, maxD - 5));
     const colIndex = day - startDay;
     loadScene(year, month1, startDay, colIndex, `cal-${year}-${month1}-${day}`, year);
@@ -316,11 +286,90 @@
     }
   }
 
+  function renderGitNodes(t) {
+    const ol = document.getElementById("git-nodes");
+    ol.innerHTML = "";
+    for (const n of t.gitNodes) {
+      const li = document.createElement("li");
+      li.className = "git-node" + (n.boom ? " is-boom" : "");
+      const top = document.createElement("span");
+      top.className = "gn-top";
+      top.textContent = n.top;
+      const lbl = document.createElement("span");
+      lbl.className = "gn-label";
+      lbl.textContent = n.label;
+      li.append(top, lbl);
+      ol.appendChild(li);
+    }
+  }
+
   /**
-   * Renders all 12 months (365 / 366 day buttons) of `state.calendarYear`,
-   * collects all `(srcIso -> targetIso)` month-end truncation pairs,
-   * and draws dashed SVG arrows connecting each exploding date to its clamped landing date.
+   * Draws a crisp SVG causal connector on Chart 1 when clamped:
+   * Today header (e.g. 12/31) --[hits wall]--> bounces left to clamped prev-month cell (11/30)
+   * --[sets monthly anchor day 30]--> drops straight down onto Row 2's stuck seam (12/30)!
    */
+  function drawRulerFlowArrows() {
+    if (!rulerBoard || !rulerFlowSvg) return;
+    const bRect = rulerBoard.getBoundingClientRect();
+    if (bRect.width === 0 || bRect.height === 0) return;
+    rulerFlowSvg.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
+
+    const prev = prevYearMonth(state.year, state.month1);
+    const prevMax = daysInMonth(prev.year, prev.month1);
+    const todayDay = state.startDay + state.colIndex;
+    const clampedDay = Math.min(todayDay, prevMax);
+    const isClamped = todayDay > prevMax;
+    const clampedCol = clampedDay - state.startDay;
+
+    const prevCells = document.querySelectorAll("#prev-month-cells .prev-cell");
+    const laneBefore = document.getElementById("lane-before");
+    if (!prevCells.length || !laneBefore) {
+      rulerFlowSvg.innerHTML = "";
+      return;
+    }
+    const laneRect = laneBefore.getBoundingClientRect();
+    const beforeSeamCol = Math.max(-0.2, clampedCol);
+    const exactSeamX =
+      laneRect.left - bRect.left + ((beforeSeamCol + 0.44) / 7) * laneRect.width + 1.5;
+    const exactSeamY = laneRect.top - bRect.top + 2;
+
+    const defs = `<defs>
+      <marker id="rf-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--fail-border)" />
+      </marker>
+      <marker id="rf-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--pass-border)" />
+      </marker>
+    </defs>`;
+
+    let svgBody = "";
+
+    if (isClamped && clampedCol >= 0 && prevCells[state.colIndex] && prevCells[clampedCol]) {
+      const wallRect = prevCells[state.colIndex].getBoundingClientRect();
+      const landRect = prevCells[clampedCol].getBoundingClientRect();
+
+      // 1) Overhead arc from hit wall cell (e.g. No 2/31) arcing above wall labels into clamped cell (2/28)
+      const wx = wallRect.left - bRect.left + wallRect.width * 0.35;
+      const wy = wallRect.top - bRect.top + 2;
+      const lx = landRect.left - bRect.left + landRect.width * 0.65;
+      const ly = landRect.top - bRect.top + 2;
+      const arcTop = Math.min(wy, ly) - 11;
+      svgBody += `<path d="M ${wx.toFixed(1)} ${wy.toFixed(1)} Q ${((wx + lx) / 2).toFixed(1)} ${arcTop.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)}" fill="none" stroke="var(--fail-border)" stroke-width="2.2" stroke-dasharray="4 3" marker-end="url(#rf-red)" />`;
+
+      // 2) Vertical drop from clamped cell straight down to exact final seam X on Row 2
+      const dx1 = landRect.left - bRect.left + landRect.width * 0.44;
+      const dy1 = landRect.bottom - bRect.top + 1;
+      svgBody += `<path d="M ${dx1.toFixed(1)} ${dy1.toFixed(1)} L ${exactSeamX.toFixed(1)} ${exactSeamY.toFixed(1)}" fill="none" stroke="var(--fail-border)" stroke-width="2.2" stroke-dasharray="4 3" marker-end="url(#rf-red)" />`;
+    } else if (!isClamped && prevCells[state.colIndex]) {
+      const okRect = prevCells[state.colIndex].getBoundingClientRect();
+      const dx1 = okRect.left - bRect.left + okRect.width * 0.44;
+      const dy1 = okRect.bottom - bRect.top + 1;
+      svgBody += `<path d="M ${dx1.toFixed(1)} ${dy1.toFixed(1)} L ${exactSeamX.toFixed(1)} ${exactSeamY.toFixed(1)}" fill="none" stroke="var(--pass-border)" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#rf-green)" />`;
+    }
+
+    rulerFlowSvg.innerHTML = defs + svgBody;
+  }
+
   function renderFullYearCalendarAndTable(t, activeMonth1, activeDay) {
     const grid = document.getElementById("months-grid");
     grid.innerHTML = "";
@@ -331,7 +380,6 @@
     const pairs = [];
     const targetSet = new Set();
 
-    // First pass: find all failing dates and their clamped previous-month landing dates
     for (let m1 = 1; m1 <= 12; m1++) {
       const curMax = daysInMonth(y, m1);
       const prev = prevYearMonth(y, m1);
@@ -357,7 +405,6 @@
     state.clampPairs = pairs;
 
     document.getElementById("year-heading").textContent = t.yearHeading(y, pairs.length);
-    document.getElementById("year-sub").textContent = t.yearSub;
     document.getElementById("cal-year-2027").textContent = t.calBtn2027;
     document.getElementById("cal-year-2028").textContent = t.calBtn2028;
     document.getElementById("cal-year-2027").setAttribute("aria-pressed", String(y === 2027));
@@ -406,7 +453,7 @@
         btn.setAttribute(
           "aria-label",
           isFail
-            ? `${iso} (${t.pillFail} -> ${t.fmtMonthDay(prev.month1, prevMax)})`
+            ? `${iso} -> ${t.fmtShort(prev.month1, prevMax)}`
             : iso
         );
 
@@ -430,16 +477,15 @@
       card.append(h3, daysGrid);
       grid.appendChild(card);
 
-      // Populate accessible summary table
       for (let d = prevMax + 1; d <= curMax; d++) {
         const tr = document.createElement("tr");
         const th = document.createElement("th");
         th.scope = "row";
         th.textContent = makeIso(y, m1, d);
         const tdPrev = document.createElement("td");
-        tdPrev.textContent = t.fmtMonthDay(prev.month1, prevMax);
+        tdPrev.textContent = t.fmtShort(prev.month1, prevMax);
         const tdStuck = document.createElement("td");
-        tdStuck.textContent = t.fmtMonthDay(m1, prevMax);
+        tdStuck.textContent = t.fmtShort(m1, prevMax);
         const tdOld = document.createElement("td");
         tdOld.textContent = t.pillFail;
         const tdNew = document.createElement("td");
@@ -449,7 +495,10 @@
       }
     }
 
-    requestAnimationFrame(drawCalendarClampArrows);
+    requestAnimationFrame(() => {
+      drawCalendarClampArrows();
+      drawRulerFlowArrows();
+    });
   }
 
   function drawCalendarClampArrows() {
@@ -462,7 +511,7 @@
     const activeMonth1 = state.month1;
     const activeDay = state.startDay + state.colIndex;
 
-    let defs = `<defs>
+    const defs = `<defs>
       <marker id="clamp-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
         <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--fail-border)" />
       </marker>
@@ -500,8 +549,6 @@
 
       let dPath = "";
       if (isSameRow) {
-        // Start at bottom edge of red failing cell, arc cleanly below both month cards,
-        // and point upward into bottom edge of amber target cell!
         const x1 = sx;
         const y1 = sRect.bottom - stageRect.top + 1;
         const x2 = tx + pair.fanIndex * 3;
@@ -509,8 +556,6 @@
         const dip = Math.max(y1, y2) + 15 + pair.fanIndex * 8;
         dPath = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${dip.toFixed(1)}, ${x2.toFixed(1)} ${dip.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
       } else {
-        // Cross-row jump (May 31 on Row 2 Col 1 -> Apr 30 on Row 1 Col 4):
-        // Route cleanly around the left gutter and inter-row hallway so zero calendar cells are crossed!
         const srcCard = srcEl.closest(".month-card").getBoundingClientRect();
         const x1 = sx;
         const y1 = sRect.bottom - stageRect.top + 1;
@@ -547,7 +592,6 @@
 
     document.getElementById("skip-link").textContent = t.skip;
     document.getElementById("page-title").textContent = t.title;
-    document.getElementById("page-subtitle").textContent = t.subtitle;
     document.getElementById("pr-link").textContent = t.prBtn;
     document.getElementById("lang-zh").setAttribute("aria-pressed", String(state.lang === "zh"));
     document.getElementById("lang-en").setAttribute("aria-pressed", String(state.lang === "en"));
@@ -561,25 +605,29 @@
     document.getElementById("row2-sub").textContent = t.row2Sub;
     document.getElementById("row3-title").textContent = t.row3Title;
     document.getElementById("row3-sub").textContent = t.row3Sub;
+    document.getElementById("key-z1").textContent = t.keyZ1;
+    document.getElementById("key-z2").textContent = t.keyZ2;
+    document.getElementById("key-24h").textContent = t.key24h;
+    document.getElementById("git-flow-heading").textContent = t.gitHeading;
 
     const curMax = daysInMonth(state.year, state.month1);
     const prev = prevYearMonth(state.year, state.month1);
     const prevMax = daysInMonth(prev.year, prev.month1);
     const next = nextYearMonth(state.year, state.month1);
+    const nextMax = daysInMonth(next.year, next.month1);
 
     const todayDay = state.startDay + state.colIndex;
     const clampedDay = Math.min(todayDay, prevMax);
     const isClamped = todayDay > prevMax;
     const clampedCol = clampedDay - state.startDay;
-    const lagDays = todayDay - clampedDay;
 
-    document.getElementById("today-readout").textContent = t.fmtFullDate(
+    document.getElementById("today-readout").textContent = makeIso(
       state.year,
       state.month1,
       todayDay
     );
 
-    // 1. Render 7 column headers
+    // 1. Day headers (cols 0..5 selectable + col 6 overflow)
     const hdrWrap = document.getElementById("day-headers");
     hdrWrap.innerHTML = "";
     for (let c = 0; c < 7; c++) {
@@ -591,7 +639,10 @@
 
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "day-hdr-btn" + (isOverflow ? " is-overflow" : "");
+      btn.className =
+        "day-hdr-btn" +
+        (isOverflow ? " is-overflow" : "") +
+        (inNextMonth ? " is-new-year-day" : "");
       if (!isOverflow) {
         btn.setAttribute("aria-pressed", String(c === state.colIndex));
         btn.addEventListener("click", () => {
@@ -606,7 +657,7 @@
       }
 
       const mainTxt = document.createElement("span");
-      mainTxt.textContent = t.fmtMonthDay(dispMonth, dispDay);
+      mainTxt.textContent = t.fmtShort(dispMonth, dispDay);
       const subTxt = document.createElement("span");
       subTxt.className = "day-hdr-sub";
       subTxt.textContent =
@@ -619,7 +670,7 @@
       hdrWrap.appendChild(btn);
     }
 
-    // 2. Render Track 1: Last month lookup cells
+    // 2. Row 1: -1 month lookup cells
     const prevWrap = document.getElementById("prev-month-cells");
     prevWrap.innerHTML = "";
     for (let c = 0; c < 7; c++) {
@@ -640,33 +691,49 @@
       cell.className = cls;
 
       const line1 = document.createElement("span");
-      const line2 = document.createElement("span");
-      line2.className = "cell-note";
-
-      if (existsInPrev) {
-        line1.textContent = t.fmtMonthDay(prev.month1, d);
-        line2.textContent =
-          isClamped && c === clampedCol
-            ? t.clampedHere
-            : !isClamped && c === state.colIndex
-              ? "✓"
-              : "";
-      } else {
-        line1.textContent = `✕ ${t.noDay(t.fmtMonthOnly(prev.month1), d)}`;
-        line2.textContent = c === state.colIndex ? "💥" : "";
-      }
-
-      cell.append(line1, line2);
+      line1.textContent = existsInPrev
+        ? t.fmtShort(prev.month1, d)
+        : `✕ ${t.noDay(prev.month1, d)}`;
+      cell.appendChild(line1);
       prevWrap.appendChild(cell);
     }
 
-    // 3. Position Track 2 & Track 3
-    const board = document.getElementById("ruler-board");
-    board.style.setProperty("--day-col", String(state.colIndex));
+    // 3. Row 2 (Before): Full-width two-color billing period bands!
+    // Seam sits at (clampedCol + 0.44) / 7 of the lane width.
+    rulerBoard.style.setProperty("--day-col", String(state.colIndex));
+
+    const beforeSeamCol = Math.max(-0.2, clampedCol);
+    const beforeSplitPct = Math.max(0, Math.min(100, ((beforeSeamCol + 0.44) / 7) * 100));
+    const beforeNextDay = Math.min(clampedDay, nextMax);
+
+    document.getElementById("before-zone-prev").style.width = `${beforeSplitPct}%`;
+    document.getElementById("before-zone-curr").style.width = `${100 - beforeSplitPct}%`;
+    document.getElementById("before-zone-prev-label").textContent = t.zoneSpan(
+      prev.month1,
+      clampedDay,
+      state.month1,
+      clampedDay
+    );
+    document.getElementById("before-zone-curr-label").textContent = t.zoneSpan(
+      state.month1,
+      clampedDay,
+      next.month1,
+      beforeNextDay
+    );
+
+    const beforeSeam = document.getElementById("before-seam");
+    beforeSeam.style.setProperty("--seam-col", String(beforeSeamCol));
+    beforeSeam.className =
+      "period-seam" +
+      (isClamped ? "" : " is-good") +
+      (beforeSeamCol >= 3 ? " seam-flip-left" : "");
+    document.getElementById("before-seam-label").textContent = t.seamTag(
+      state.month1,
+      clampedDay
+    );
 
     const rowBefore = document.getElementById("row-before");
     rowBefore.className = "ruler-row track-before " + (isClamped ? "is-fail" : "is-pass");
-
     const beforePill = document.getElementById("before-pill");
     beforePill.className = "verdict-pill " + (isClamped ? "fail" : "pass");
     beforePill.textContent = isClamped ? t.pillFail : t.pillPass;
@@ -678,55 +745,40 @@
       ? t.pieceBUnsplit
       : t.pieceBSplit;
 
-    const beforeCutoff = document.getElementById("before-cutoff");
-    const effectiveBeforeCutCol = Math.max(-0.2, clampedCol);
-    beforeCutoff.style.setProperty("--cut-col", String(effectiveBeforeCutCol));
-    beforeCutoff.className = "cutoff-marker marker-before" + (isClamped ? " is-stuck" : "");
-    document.getElementById("before-scissor-tag").textContent = isClamped
-      ? t.scissorStuck(clampedDay)
-      : t.scissorOk;
+    // 4. Row 3 (After #1153): Seam ALWAYS sits at (state.colIndex + 0.44) / 7!
+    const afterSplitPct = ((state.colIndex + 0.44) / 7) * 100;
+    const afterPrevDay = Math.min(todayDay, prevMax);
+    const afterNextDay = Math.min(todayDay, nextMax);
 
-    const gapEl = document.getElementById("before-gap");
-    if (isClamped) {
-      const leftPct = ((Math.max(0, clampedCol) + 0.46) / 7) * 100;
-      const rightEdgePct = ((state.colIndex + 0.12) / 7) * 100;
-      gapEl.hidden = false;
-      gapEl.style.left = `${leftPct}%`;
-      gapEl.style.width = `${Math.max(4, rightEdgePct - leftPct)}%`;
-      document.getElementById("before-gap-label").textContent = t.gapLabel(lagDays);
-    } else {
-      gapEl.hidden = true;
-    }
+    document.getElementById("after-zone-prev").style.width = `${afterSplitPct}%`;
+    document.getElementById("after-zone-curr").style.width = `${100 - afterSplitPct}%`;
+    document.getElementById("after-zone-prev-label").textContent = t.zoneSpan(
+      prev.month1,
+      afterPrevDay,
+      state.month1,
+      todayDay
+    );
+    document.getElementById("after-zone-curr-label").textContent = t.zoneSpan(
+      state.month1,
+      todayDay,
+      next.month1,
+      afterNextDay
+    );
+
+    const afterSeam = document.getElementById("after-seam");
+    afterSeam.style.setProperty("--seam-col", String(state.colIndex));
+    afterSeam.className =
+      "period-seam is-good" + (state.colIndex >= 3 ? " seam-flip-left" : "");
+    document.getElementById("after-seam-label").textContent = t.seamTag(
+      state.month1,
+      todayDay
+    );
 
     document.getElementById("after-pill").textContent = t.pillPass;
     document.getElementById("after-piece-a").textContent = t.pieceA;
     document.getElementById("after-piece-b").textContent = t.pieceBSplit;
-    const afterCutoff = document.getElementById("after-cutoff");
-    afterCutoff.style.setProperty("--cut-col", String(state.colIndex));
-    document.getElementById("after-scissor-tag").textContent = t.scissorOk;
 
-    const summaryEl = document.getElementById("live-summary");
-    summaryEl.className = "live-summary " + (isClamped ? "is-fail" : "is-pass");
-    summaryEl.textContent = isClamped
-      ? t.summaryFail(
-          t.fmtFullDate(state.year, state.month1, todayDay),
-          t.fmtMonthOnly(prev.month1),
-          todayDay,
-          t.fmtMonthDay(prev.month1, clampedDay),
-          t.fmtMonthDay(state.month1, clampedDay),
-          lagDays
-        )
-      : t.summaryPass(
-          t.fmtFullDate(state.year, state.month1, todayDay),
-          t.fmtMonthDay(prev.month1, todayDay)
-        );
-
-    document.getElementById("why1-title").textContent = t.why1Title;
-    document.getElementById("why1-body").textContent = t.why1Body;
-    document.getElementById("why2-title").textContent = t.why2Title;
-    document.getElementById("why2-body").textContent = t.why2Body;
-    document.getElementById("why3-title").textContent = t.why3Title;
-    document.getElementById("why3-body").textContent = t.why3Body;
+    // Drawer & Table labels
     document.getElementById("drawer-summary").textContent = t.drawerSummary;
     document.getElementById("code-before-h").textContent = t.codeBeforeH;
     document.getElementById("code-after-h").textContent = t.codeAfterH;
@@ -736,9 +788,9 @@
     document.getElementById("th-shifted").textContent = t.thShifted;
     document.getElementById("th-old").textContent = t.thOld;
     document.getElementById("th-new").textContent = t.thNew;
-    document.getElementById("footer-left").textContent = t.footerLeft;
 
     renderScenePills();
+    renderGitNodes(t);
     renderFullYearCalendarAndTable(t, state.month1, todayDay);
   }
 
@@ -771,11 +823,18 @@
     render();
   });
 
-  if (typeof ResizeObserver !== "undefined" && calendarStage) {
-    const ro = new ResizeObserver(() => drawCalendarClampArrows());
-    ro.observe(calendarStage);
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      drawCalendarClampArrows();
+      drawRulerFlowArrows();
+    });
+    if (calendarStage) ro.observe(calendarStage);
+    if (rulerBoard) ro.observe(rulerBoard);
   } else {
-    window.addEventListener("resize", drawCalendarClampArrows);
+    window.addEventListener("resize", () => {
+      drawCalendarClampArrows();
+      drawRulerFlowArrows();
+    });
   }
 
   updateSliderProgress();
