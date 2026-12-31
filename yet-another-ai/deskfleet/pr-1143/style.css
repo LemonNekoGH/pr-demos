@@ -976,6 +976,108 @@ input[type="range"] {
   color: var(--pass-text);
 }
 
+/* CHART 4: 55-Day Domino Evolution Strip */
+.evo-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  padding: 0.95rem 1.15rem;
+  margin-bottom: 0.95rem;
+}
+
+.evo-card h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+}
+
+.evo-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (max-width: 900px) {
+  .evo-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.evo-node {
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border);
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.3rem;
+  position: relative;
+}
+
+.evo-node.is-warn {
+  border-color: var(--amber-border);
+}
+
+.evo-node.is-bad {
+  border-color: var(--fail-border);
+}
+
+.evo-node.is-fix {
+  background: var(--pass-bg);
+  border-color: var(--pass-border);
+  color: var(--pass-text);
+}
+
+.evo-date {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.evo-node.is-fix .evo-date {
+  color: var(--pass-text);
+}
+
+.evo-what {
+  font-size: 0.79rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.evo-effect {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.42rem;
+  border-radius: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  line-height: 1.25;
+}
+
+.evo-node.is-bad .evo-effect {
+  background: var(--fail-bg);
+  border-color: var(--fail-border);
+  color: var(--fail-text);
+}
+
+.evo-node.is-warn .evo-effect {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber-text);
+}
+
+.evo-node.is-fix .evo-effect {
+  background: var(--surface);
+  border-color: var(--pass-border);
+  color: var(--pass-text);
+}
+
 .tech-drawer {
   background: var(--surface);
   border: 1px solid var(--border);

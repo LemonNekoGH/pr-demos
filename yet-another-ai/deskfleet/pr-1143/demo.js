@@ -87,6 +87,39 @@
       pillBadBoom: "Zombie on Disk! ✗",
       pillGoodPre: "Saving B...",
       pillGoodSafe: "Cut & Clean ✓",
+      evoHeading: "4. 55-Day Domino Evolution (How Fixing Freeze #1 Created Queue Lag #2)",
+      evoNodes: [
+        {
+          date: "11-06 · #374",
+          what: "Sync JSON.stringify",
+          effect: "🥶 Froze UI main thread",
+          tone: "is-bad"
+        },
+        {
+          date: "11-15 · #566",
+          what: "Chunked async save + 1 queue",
+          effect: "🔒 Locked reads in queue against zombies",
+          tone: "is-warn"
+        },
+        {
+          date: "12-17 · #909",
+          what: "Paged history cache added",
+          effect: "📈 Save bursts multiplied",
+          tone: "is-bad"
+        },
+        {
+          date: "12-27 · #1012",
+          what: "Capped page queue to 4",
+          effect: "⚠️ Open session still queued at tail",
+          tone: "is-warn"
+        },
+        {
+          date: "12-31 · #1143",
+          what: "Readonly lane + Map + Gate",
+          effect: "✨ 2.8 ms instant & 0 zombies ✓",
+          tone: "is-fix"
+        }
+      ],
       drawerSummary: "Code diff & benchmark table",
       codeBeforeH: "Before (Single Queue + Read-Write Touch)",
       codeAfterH: "After #1143 (Readonly + Delete Shield + Map)",
@@ -185,6 +218,39 @@
       pillBadBoom: "已删数据被写回! ✗",
       pillGoodPre: "后台打包中...",
       pillGoodSafe: "半路掐断 · 零诈尸 ✓",
+      evoHeading: "4. 55 天演进多米诺骨牌（修上一个卡顿如何埋下了下一个卡顿）",
+      evoNodes: [
+        {
+          date: "11-06 · #374",
+          what: "初版同步打包落盘",
+          effect: "🥶 长对话直接冻住界面",
+          tone: "is-bad"
+        },
+        {
+          date: "11-15 · #566",
+          what: "改分块异步 + 全局单行锁",
+          effect: "🔒 为防诈尸把「读」也锁进队列",
+          tone: "is-warn"
+        },
+        {
+          date: "12-17 · #909",
+          what: "上线长会话分页缓存",
+          effect: "📈 后台写盘数量成倍暴增",
+          tone: "is-bad"
+        },
+        {
+          date: "12-27 · #1012",
+          what: "仅给写分页加 4 页上限",
+          effect: "⚠️ 打开会话仍堵在单行队尾",
+          tone: "is-warn"
+        },
+        {
+          date: "12-31 · #1143",
+          what: "只读快车道 + 合并写 + 闸门",
+          effect: "✨ 2.8ms 秒开且零诈尸 ✓",
+          tone: "is-fix"
+        }
+      ],
       drawerSummary: "展开核心代码对比与实测数据表",
       codeBeforeH: "修复前（读写全挤单队列 + 读时顺带写盘）",
       codeAfterH: "修复后 #1143（只读事务 + 删除护栏 + Map 合并）",
@@ -694,6 +760,25 @@
     document.getElementById("gf-bad-title").textContent = t.gfBadTitle;
     document.getElementById("gf-good-title").textContent = t.gfGoodTitle;
     renderZombieMachine(t);
+
+    document.getElementById("evo-heading").textContent = t.evoHeading;
+    const evoTrack = document.getElementById("evo-track");
+    evoTrack.innerHTML = "";
+    for (const n of t.evoNodes) {
+      const li = document.createElement("li");
+      li.className = "evo-node " + n.tone;
+      const d = document.createElement("span");
+      d.className = "evo-date";
+      d.textContent = n.date;
+      const w = document.createElement("span");
+      w.className = "evo-what";
+      w.textContent = n.what;
+      const ef = document.createElement("span");
+      ef.className = "evo-effect";
+      ef.textContent = n.effect;
+      li.append(d, w, ef);
+      evoTrack.appendChild(li);
+    }
 
     document.getElementById("drawer-summary").textContent = t.drawerSummary;
     document.getElementById("code-before-h").textContent = t.codeBeforeH;
