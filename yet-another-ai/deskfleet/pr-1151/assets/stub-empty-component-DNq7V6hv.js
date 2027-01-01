@@ -1,0 +1,1 @@
+export{t as default}from"./stub-empty-component-BswdkWFj.js";
