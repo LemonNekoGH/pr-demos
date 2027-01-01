@@ -1,0 +1,16 @@
+{
+  "name": "yet-another-ai-deskfleet-pr-1151-demo",
+  "version": "1.0.0",
+  "description": "Interactive visual playground for yet-another-ai/deskfleet#1151 (CSV regional encodings, 1-click encoding switcher, and single-row CSV rendering)",
+  "main": "index.html",
+  "keywords": [
+    "deskfleet",
+    "pr-1151",
+    "csv",
+    "encoding",
+    "gb18030",
+    "shift-jis",
+    "windows-1252"
+  ],
+  "license": "MIT"
+}

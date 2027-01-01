@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>PR #1151 CSV Encoding &amp; Single-Row Demo | PR Demos</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a href="#page-title" class="skip-link visually-hidden" id="skip-link">Skip to main content</a>
+
+  <div class="container">
+    <header class="topbar">
+      <div class="title-group">
+        <div class="eyebrow">
+          <a href="../../../">PR Demos</a>
+          <span aria-hidden="true">/</span>
+          <a href="https://github.com/yet-another-ai/deskfleet/pull/1151">yet-another-ai/deskfleet #1151</a>
+        </div>
+        <h1 id="page-title" tabindex="-1">PR #1151 · CSV Regional Encodings &amp; Single-Row Tables</h1>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="lang-zh" aria-pressed="false"><span lang="zh-CN">中文</span></button>
+        <button type="button" id="lang-en" aria-pressed="true"><span lang="en">English</span></button>
+        <a class="link-btn" href="https://github.com/yet-another-ai/deskfleet/pull/1151" id="pr-link">PR #1151</a>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- CHART 1: Real Raw Bytes -> Before (Strict UTF-8) vs After (#1151 Auto + 1-Click Switcher) -->
+      <section class="card">
+        <div class="section-head">
+          <h2 id="c1-heading">1. Same Raw Bytes on Disk → Live Browser TextDecoder Lens</h2>
+          <div class="locale-bar">
+            <span class="bar-caption" id="locale-caption">Simulated App Locale:</span>
+            <div class="seg-group" role="group" aria-labelledby="locale-caption" id="locale-buttons"></div>
+          </div>
+        </div>
+
+        <div class="file-tabs" id="file-tabs"></div>
+
+        <!-- Raw Hex Byte Strip -->
+        <div class="hex-box">
+          <div class="hex-meta">
+            <strong id="hex-title">Raw File Bytes (first 26 bytes)</strong>
+            <span class="hex-legend">
+              <span class="hl-item"><span class="b-chip is-comma">,</span> <span id="hl-comma">0x2C comma</span></span>
+              <span class="hl-item"><span class="b-chip is-high">D0</span> <span id="hl-high">&gt;0x7F non-ASCII</span></span>
+              <span class="hl-item"><span class="b-chip is-null">00</span> <span id="hl-null">0x00 binary null</span></span>
+            </span>
+          </div>
+          <div class="hex-strip" id="hex-strip"></div>
+        </div>
+
+        <div class="compare-grid">
+          <!-- BEFORE: Hardcoded fatal UTF-8 -->
+          <div class="viewer-shell" id="before-shell">
+            <div class="shell-head">
+              <div>
+                <strong id="before-title">Before · Hardcoded UTF-8 Only</strong>
+                <span class="sub-mono">TextDecoder("utf-8", { fatal: true })</span>
+              </div>
+              <span class="verdict-pill" id="before-pill">Crash ✗</span>
+            </div>
+            <div class="viewer-body" id="before-body"></div>
+          </div>
+
+          <!-- AFTER: Auto-fallback + 1-click encoding bar + Preview/Source sync -->
+          <div class="viewer-shell" id="after-shell">
+            <div class="shell-head">
+              <div>
+                <strong id="after-title">After #1151 · Auto-Fallback + 1-Click Bar</strong>
+                <span class="sub-mono" id="after-detected-note">Auto: GB18030</span>
+              </div>
+              <div class="view-mode-group" role="group" aria-label="View mode">
+                <button type="button" class="mini-tab" id="tab-preview" aria-pressed="true">Table</button>
+                <button type="button" class="mini-tab" id="tab-source" aria-pressed="false">Source</button>
+              </div>
+            </div>
+
+            <!-- Simulated DeskFleet CsvPreview encoding toolbar -->
+            <div class="enc-toolbar" id="enc-toolbar">
+              <span class="enc-hint" id="enc-hint">Click to re-decode live:</span>
+              <div class="seg-group" role="group" aria-labelledby="enc-hint" id="enc-buttons"></div>
+            </div>
+
+            <div class="viewer-body" id="after-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHART 2: Single-Row CSV (Header Swallowing vs Normal Data Row) -->
+      <section class="card">
+        <div class="section-head">
+          <h2 id="c2-heading">2. Single-Row CSV File: Swallowed into Empty Table vs. Preserved Row</h2>
+          <div class="seg-group" role="group" aria-labelledby="c2-heading">
+            <button type="button" id="rows-1" aria-pressed="true">1-Row CSV (No Header)</button>
+            <button type="button" id="rows-3" aria-pressed="false">3-Row CSV (With Header)</button>
+          </div>
+        </div>
+
+        <div class="raw-csv-banner">
+          <span class="bar-caption" id="raw-csv-label">File content:</span>
+          <code id="raw-csv-code">node-01,10.0.4.12,healthy,14ms</code>
+        </div>
+
+        <div class="compare-grid">
+          <div class="viewer-shell" id="row-before-shell">
+            <div class="shell-head">
+              <strong id="rb-title">Before · Always Puts Row 1 in &lt;thead&gt;</strong>
+              <span class="verdict-pill" id="rb-pill">0 Data Rows! ✗</span>
+            </div>
+            <div class="viewer-body" id="rb-body"></div>
+          </div>
+
+          <div class="viewer-shell is-good" id="row-after-shell">
+            <div class="shell-head">
+              <strong id="ra-title">After #1151 · &lt;thead&gt; Only When rows &gt; 1</strong>
+              <span class="verdict-pill pass" id="ra-pill">1 Data Row ✓</span>
+            </div>
+            <div class="viewer-body" id="ra-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHART 3: Compact 3-Step Git Evolution -->
+      <section class="card">
+        <h2 id="c3-heading">3. Git Evolution</h2>
+        <ol class="evo-grid" id="evo-grid"></ol>
+      </section>
+
+      <!-- Collapsed code & accessible summary table -->
+      <details class="tech-drawer">
+        <summary id="drawer-summary">Code diff &amp; encoding matrix</summary>
+        <div class="drawer-body">
+          <div class="code-compare">
+            <div>
+              <h3 id="code-b-h">Before (#635)</h3>
+              <pre><code>// Strictly UTF-8; always sliced row 0 into &lt;thead&gt;:
+parseCsvPreview(
+  new TextDecoder("utf-8", { fatal: true }).decode(data)
+)</code></pre>
+            </div>
+            <div>
+              <h3 id="code-a-h">After (#1151)</h3>
+              <pre><code>// UTF-16 BOM -> binary 0x00 guard -> manual override ->
+// strict UTF-8 -> locale (GB18030 / Shift_JIS) -> Windows-1252:
+decodeCsvBytes(rawBytes, { encoding: selected, locale })</code></pre>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <caption id="table-caption">CSV Decoding Behavior Across File Encodings</caption>
+              <thead>
+                <tr>
+                  <th scope="col" id="th-file">Sample File</th>
+                  <th scope="col" id="th-before">Before</th>
+                  <th scope="col" id="th-auto">After #1151 (Auto)</th>
+                  <th scope="col" id="th-switch">After #1151 (1-Click Bar)</th>
+                </tr>
+              </thead>
+              <tbody id="matrix-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </main>
+
+    <footer>
+      <span><code>yet-another-ai/deskfleet#1151</code></span>
+      <span>
+        <a href="https://codesandbox.io/s/github/LemonNekoGH/pr-demos/tree/main/yet-another-ai/deskfleet/pr-1151">CodeSandbox</a>
+        ·
+        <a href="https://github.com/LemonNekoGH/pr-demos">LemonNekoGH/pr-demos</a>
+      </span>
+    </footer>
+  </div>
+
+  <script src="./demo.js"></script>
+</body>
+</html>
